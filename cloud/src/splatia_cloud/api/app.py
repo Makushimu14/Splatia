@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import secrets
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated
 
 from fastapi import (
-    BackgroundTasks,
     Depends,
     FastAPI,
     File,
@@ -30,6 +31,7 @@ from splatia_cloud.adapters.sqlite_repositories import (
 from splatia_cloud.api.schemas import HealthOut, JobOut, PhotoOut, ProjectCreate, ProjectOut
 from splatia_cloud.application.ports import ReconstructionPipeline
 from splatia_cloud.application.services import ProjectService, ReconstructionService
+from splatia_cloud.application.worker import JobWorker
 from splatia_cloud.config import Settings
 from splatia_cloud.domain.errors import ConflictError, NotFoundError, ValidationError
 from splatia_cloud.domain.models import GeoPoint
@@ -43,7 +45,12 @@ class Services:
     reconstruction: ReconstructionService
 
 
-def create_app(settings: Settings, pipeline: ReconstructionPipeline | None = None) -> FastAPI:
+def create_app(
+    settings: Settings,
+    pipeline: ReconstructionPipeline | None = None,
+    *,
+    start_worker: bool = True,
+) -> FastAPI:
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     db = SqliteDatabase(settings.data_dir / "splatia.db")
     project_repo = SqliteProjectRepository(db)
@@ -64,7 +71,21 @@ def create_app(settings: Settings, pipeline: ReconstructionPipeline | None = Non
         if not secrets.compare_digest(provided.encode(), settings.api_token.encode()):
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or missing token")
 
-    app = FastAPI(title="Splatia Cloud API", version=__version__)
+    worker = JobWorker(services.reconstruction)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # Jobs interrupted by a crash or restart are replayed from the start.
+        services.reconstruction.recover_interrupted()
+        if start_worker:
+            worker.start()
+        try:
+            yield
+        finally:
+            worker.stop()
+
+    app = FastAPI(title="Splatia Cloud API", version=__version__, lifespan=lifespan)
+    app.state.worker = worker
     auth = [Depends(require_token)]
 
     @app.exception_handler(NotFoundError)
@@ -148,10 +169,9 @@ def create_app(settings: Settings, pipeline: ReconstructionPipeline | None = Non
         response_model=JobOut,
         status_code=status.HTTP_202_ACCEPTED,
     )
-    def start_job(project_id: str, background: BackgroundTasks) -> JobOut:
-        job = services.reconstruction.request(project_id)
-        background.add_task(services.reconstruction.execute, job)
-        return JobOut.build(job)
+    def start_job(project_id: str) -> JobOut:
+        # The job is only queued here; the worker picks it up.
+        return JobOut.build(services.reconstruction.request(project_id))
 
     @app.get("/projects/{project_id}/job", dependencies=auth, response_model=JobOut)
     def get_job(project_id: str) -> JobOut:

@@ -80,7 +80,9 @@ def test_job_flow_end_to_end(client: TestClient) -> None:
     assert client.get(f"/projects/{pid}/model").status_code == 404
     started = client.post(f"/projects/{pid}/job")
     assert started.status_code == 202
-    # TestClient runs background tasks before returning.
+    assert started.json()["status"] == "queued"
+    assert client.get(f"/projects/{pid}/job").json()["status"] == "queued"
+    assert client.app.state.worker.run_once() is True  # type: ignore[attr-defined]
     job = client.get(f"/projects/{pid}/job").json()
     assert job["status"] == "succeeded"
     assert job["progress"] == 1.0

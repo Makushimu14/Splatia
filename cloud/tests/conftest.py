@@ -70,6 +70,11 @@ def env(tmp_path: Path) -> Env:
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    app = create_app(Settings(api_token=TOKEN, data_dir=tmp_path / "data"), RecordingPipeline())
+    # The worker thread is off: tests drive it explicitly with `app.state.worker.run_once()`.
+    app = create_app(
+        Settings(api_token=TOKEN, data_dir=tmp_path / "data"),
+        RecordingPipeline(),
+        start_worker=False,
+    )
     with TestClient(app, headers={"Authorization": f"Bearer {TOKEN}"}) as c:
         yield c
