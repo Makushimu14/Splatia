@@ -1,0 +1,191 @@
+openapi: 3.1.0
+info:
+  title: Splatia Cloud API
+  version: 0.1.0
+  description: API du serveur Splatia Cloud (source de vérité pour mobile et studio).
+servers:
+  - url: http://localhost:8000
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: État du serveur (sans authentification)
+      security: []
+      responses:
+        "200":
+          description: Serveur disponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /projects:
+    get:
+      operationId: listProjects
+      responses:
+        "200":
+          description: Liste des projets
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Project" }
+    post:
+      operationId: createProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProjectCreate" }
+      responses:
+        "201":
+          description: Projet créé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+  /projects/{projectId}:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+    get:
+      operationId: getProject
+      responses:
+        "200":
+          description: Projet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteProject
+      responses:
+        "204": { description: Projet supprimé }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{projectId}/photos:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+    post:
+      operationId: uploadPhoto
+      summary: Ajoute une photo (le GPS est optionnel)
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file: { type: string, format: binary }
+                latitude: { type: number, minimum: -90, maximum: 90 }
+                longitude: { type: number, minimum: -180, maximum: 180 }
+                altitude: { type: number }
+      responses:
+        "201":
+          description: Photo ajoutée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{projectId}/job:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+    post:
+      operationId: startJob
+      summary: Lance la génération du modèle 3D
+      responses:
+        "202":
+          description: Job accepté
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409":
+          description: Un job est déjà en cours ou le projet n'a pas assez de photos
+    get:
+      operationId: getJob
+      responses:
+        "200":
+          description: Dernier job du projet
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{projectId}/model:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+    get:
+      operationId: downloadModel
+      responses:
+        "200":
+          description: Fichier du modèle 3D
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  parameters:
+    ProjectId:
+      name: projectId
+      in: path
+      required: true
+      schema: { type: string }
+  responses:
+    NotFound:
+      description: Ressource introuvable
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+  schemas:
+    Health:
+      type: object
+      required: [status, version]
+      properties:
+        status: { type: string, enum: [ok] }
+        version: { type: string }
+    Error:
+      type: object
+      required: [detail]
+      properties:
+        detail: { type: string }
+    GeoPoint:
+      type: object
+      required: [latitude, longitude]
+      properties:
+        latitude: { type: number }
+        longitude: { type: number }
+        altitude: { type: [number, "null"] }
+    ProjectCreate:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+    Project:
+      type: object
+      required: [id, name, createdAt, photoCount]
+      properties:
+        id: { type: string }
+        name: { type: string }
+        createdAt: { type: string, format: date-time }
+        photoCount: { type: integer, minimum: 0 }
+        modelAvailable: { type: boolean }
+    Photo:
+      type: object
+      required: [id, projectId, filename]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        filename: { type: string }
+        location:
+          oneOf:
+            - { $ref: "#/components/schemas/GeoPoint" }
+            - { type: "null" }
+    Job:
+      type: object
+      required: [id, projectId, status, progress]
+      properties:
+        id: { type: string }
+        projectId: { type: string }
+        status: { type: string, enum: [queued, running, succeeded, failed] }
+        progress: { type: number, minimum: 0, maximum: 1 }
+        error: { type: [string, "null"] }

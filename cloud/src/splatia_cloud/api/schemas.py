@@ -1,0 +1,83 @@
+from __future__ import annotations
+
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+from pydantic.alias_generators import to_camel
+
+from splatia_cloud.domain.models import GeoPoint, Job, Photo, Project
+
+
+class ApiModel(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+
+class HealthOut(ApiModel):
+    status: str
+    version: str
+
+
+class ProjectCreate(ApiModel):
+    name: str = Field(min_length=1, max_length=120)
+
+
+class ProjectOut(ApiModel):
+    id: str
+    name: str
+    created_at: datetime
+    photo_count: int
+    model_available: bool
+
+    @classmethod
+    def build(cls, project: Project, photo_count: int, model_available: bool) -> ProjectOut:
+        return cls(
+            id=project.id,
+            name=project.name,
+            created_at=project.created_at,
+            photo_count=photo_count,
+            model_available=model_available,
+        )
+
+
+class GeoPointOut(ApiModel):
+    latitude: float
+    longitude: float
+    altitude: float | None = None
+
+    @classmethod
+    def build(cls, point: GeoPoint) -> GeoPointOut:
+        return cls(latitude=point.latitude, longitude=point.longitude, altitude=point.altitude)
+
+
+class PhotoOut(ApiModel):
+    id: str
+    project_id: str
+    filename: str
+    location: GeoPointOut | None = None
+
+    @classmethod
+    def build(cls, photo: Photo) -> PhotoOut:
+        return cls(
+            id=photo.id,
+            project_id=photo.project_id,
+            filename=photo.filename,
+            location=GeoPointOut.build(photo.location) if photo.location else None,
+        )
+
+
+class JobOut(ApiModel):
+    id: str
+    project_id: str
+    status: str
+    progress: float
+    error: str | None = None
+
+    @classmethod
+    def build(cls, job: Job) -> JobOut:
+        return cls(
+            id=job.id,
+            project_id=job.project_id,
+            status=job.status.value,
+            progress=job.progress,
+            error=job.error,
+        )

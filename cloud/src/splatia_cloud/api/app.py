@@ -1,0 +1,165 @@
+from __future__ import annotations
+
+import secrets
+from dataclasses import dataclass
+from typing import Annotated
+
+from fastapi import (
+    BackgroundTasks,
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    UploadFile,
+    status,
+)
+from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+
+from splatia_cloud import __version__
+from splatia_cloud.adapters.fake_pipeline import FakePipeline
+from splatia_cloud.adapters.filesystem_storage import LocalFileStorage
+from splatia_cloud.adapters.sqlite_repositories import (
+    SqliteDatabase,
+    SqliteJobRepository,
+    SqlitePhotoRepository,
+    SqliteProjectRepository,
+)
+from splatia_cloud.api.schemas import HealthOut, JobOut, PhotoOut, ProjectCreate, ProjectOut
+from splatia_cloud.application.ports import ReconstructionPipeline
+from splatia_cloud.application.services import ProjectService, ReconstructionService
+from splatia_cloud.config import Settings
+from splatia_cloud.domain.errors import ConflictError, NotFoundError, ValidationError
+from splatia_cloud.domain.models import GeoPoint
+
+_bearer = HTTPBearer(auto_error=False)
+
+
+@dataclass(frozen=True)
+class Services:
+    projects: ProjectService
+    reconstruction: ReconstructionService
+
+
+def create_app(settings: Settings, pipeline: ReconstructionPipeline | None = None) -> FastAPI:
+    settings.data_dir.mkdir(parents=True, exist_ok=True)
+    db = SqliteDatabase(settings.data_dir / "splatia.db")
+    project_repo = SqliteProjectRepository(db)
+    photo_repo = SqlitePhotoRepository(db)
+    job_repo = SqliteJobRepository(db)
+    storage = LocalFileStorage(settings.data_dir / "projects")
+    services = Services(
+        projects=ProjectService(project_repo, photo_repo, storage),
+        reconstruction=ReconstructionService(
+            project_repo, photo_repo, job_repo, storage, pipeline or FakePipeline()
+        ),
+    )
+
+    def require_token(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    ) -> None:
+        provided = credentials.credentials if credentials else ""
+        if not secrets.compare_digest(provided.encode(), settings.api_token.encode()):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or missing token")
+
+    app = FastAPI(title="Splatia Cloud API", version=__version__)
+    auth = [Depends(require_token)]
+
+    @app.exception_handler(NotFoundError)
+    async def _not_found(_: Request, exc: NotFoundError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status.HTTP_404_NOT_FOUND)
+
+    @app.exception_handler(ConflictError)
+    async def _conflict(_: Request, exc: ConflictError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, status.HTTP_409_CONFLICT)
+
+    @app.exception_handler(ValidationError)
+    async def _invalid(_: Request, exc: ValidationError) -> JSONResponse:
+        return JSONResponse({"detail": str(exc)}, 422)
+
+    def project_out(project_id: str) -> ProjectOut:
+        project = services.projects.get(project_id)
+        return ProjectOut.build(
+            project,
+            services.projects.photo_count(project_id),
+            services.projects.model_available(project_id),
+        )
+
+    @app.get("/health", response_model=HealthOut, response_model_by_alias=True)
+    def health() -> HealthOut:
+        return HealthOut(status="ok", version=__version__)
+
+    @app.get("/projects", dependencies=auth, response_model=list[ProjectOut])
+    def list_projects() -> list[ProjectOut]:
+        return [project_out(p.id) for p in services.projects.list()]
+
+    @app.post(
+        "/projects",
+        dependencies=auth,
+        response_model=ProjectOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    def create_project(body: ProjectCreate) -> ProjectOut:
+        return project_out(services.projects.create(body.name).id)
+
+    @app.get("/projects/{project_id}", dependencies=auth, response_model=ProjectOut)
+    def get_project(project_id: str) -> ProjectOut:
+        return project_out(project_id)
+
+    @app.delete(
+        "/projects/{project_id}",
+        dependencies=auth,
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def delete_project(project_id: str) -> Response:
+        services.projects.delete(project_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.post(
+        "/projects/{project_id}/photos",
+        dependencies=auth,
+        response_model=PhotoOut,
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def upload_photo(
+        project_id: str,
+        file: Annotated[UploadFile, File()],
+        latitude: Annotated[float | None, Form()] = None,
+        longitude: Annotated[float | None, Form()] = None,
+        altitude: Annotated[float | None, Form()] = None,
+    ) -> PhotoOut:
+        if (latitude is None) != (longitude is None):
+            raise ValidationError("latitude and longitude must be provided together")
+        location = (
+            GeoPoint(latitude, longitude, altitude)
+            if latitude is not None and longitude is not None
+            else None
+        )
+        photo = services.projects.add_photo(
+            project_id, file.filename or "", await file.read(), location
+        )
+        return PhotoOut.build(photo)
+
+    @app.post(
+        "/projects/{project_id}/job",
+        dependencies=auth,
+        response_model=JobOut,
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    def start_job(project_id: str, background: BackgroundTasks) -> JobOut:
+        job = services.reconstruction.request(project_id)
+        background.add_task(services.reconstruction.execute, job)
+        return JobOut.build(job)
+
+    @app.get("/projects/{project_id}/job", dependencies=auth, response_model=JobOut)
+    def get_job(project_id: str) -> JobOut:
+        return JobOut.build(services.reconstruction.latest(project_id))
+
+    @app.get("/projects/{project_id}/model", dependencies=auth)
+    def download_model(project_id: str) -> FileResponse:
+        path = services.projects.model_file(project_id)
+        return FileResponse(path, media_type="application/octet-stream", filename="model.ply")
+
+    return app

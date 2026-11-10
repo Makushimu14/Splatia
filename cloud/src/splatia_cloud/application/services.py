@@ -1,0 +1,151 @@
+from __future__ import annotations
+
+import re
+import uuid
+from pathlib import Path, PurePath
+
+from splatia_cloud.application.ports import (
+    FileStorage,
+    JobRepository,
+    PhotoRepository,
+    ProjectRepository,
+    ReconstructionPipeline,
+)
+from splatia_cloud.domain.errors import ConflictError, NotFoundError, ValidationError
+from splatia_cloud.domain.models import GeoPoint, Job, Photo, Project
+
+MIN_PHOTOS_FOR_RECONSTRUCTION = 3
+_ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
+_UNSAFE_CHARS = re.compile(r"[^A-Za-z0-9._-]")
+
+
+def _new_id() -> str:
+    return uuid.uuid4().hex
+
+
+def sanitize_filename(filename: str) -> str:
+    """Keeps only the base name and safe characters; rejects unsupported extensions."""
+    base = PurePath(filename.replace("\\", "/")).name
+    cleaned = _UNSAFE_CHARS.sub("_", base)
+    if PurePath(cleaned).suffix.lower() not in _ALLOWED_EXTENSIONS:
+        raise ValidationError("only .jpg, .jpeg and .png photos are supported")
+    return cleaned
+
+
+class ProjectService:
+    def __init__(
+        self,
+        projects: ProjectRepository,
+        photos: PhotoRepository,
+        storage: FileStorage,
+    ) -> None:
+        self._projects = projects
+        self._photos = photos
+        self._storage = storage
+
+    def create(self, name: str) -> Project:
+        project = Project(id=_new_id(), name=name)
+        self._projects.add(project)
+        return project
+
+    def get(self, project_id: str) -> Project:
+        project = self._projects.get(project_id)
+        if project is None:
+            raise NotFoundError(f"project {project_id} not found")
+        return project
+
+    def list(self) -> list[Project]:
+        return self._projects.list()
+
+    def delete(self, project_id: str) -> None:
+        self.get(project_id)
+        self._projects.delete(project_id)
+        self._storage.delete_project(project_id)
+
+    def photo_count(self, project_id: str) -> int:
+        return len(self._photos.list_for_project(project_id))
+
+    def model_available(self, project_id: str) -> bool:
+        return self._storage.model_path(project_id).is_file()
+
+    def model_file(self, project_id: str) -> Path:
+        """Path of the generated model; raises NotFoundError if not generated yet."""
+        self.get(project_id)
+        path = self._storage.model_path(project_id)
+        if not path.is_file():
+            raise NotFoundError("model not generated yet")
+        return path
+
+    def add_photo(
+        self,
+        project_id: str,
+        filename: str,
+        content: bytes,
+        location: GeoPoint | None = None,
+    ) -> Photo:
+        self.get(project_id)
+        if not content:
+            raise ValidationError("photo is empty")
+        safe_name = sanitize_filename(filename)
+        photo = Photo(id=_new_id(), project_id=project_id, filename=safe_name, location=location)
+        self._storage.save_photo(project_id, safe_name, content)
+        self._photos.add(photo)
+        return photo
+
+
+class ReconstructionService:
+    def __init__(
+        self,
+        projects: ProjectRepository,
+        photos: PhotoRepository,
+        jobs: JobRepository,
+        storage: FileStorage,
+        pipeline: ReconstructionPipeline,
+    ) -> None:
+        self._projects = projects
+        self._photos = photos
+        self._jobs = jobs
+        self._storage = storage
+        self._pipeline = pipeline
+
+    def request(self, project_id: str) -> Job:
+        if self._projects.get(project_id) is None:
+            raise NotFoundError(f"project {project_id} not found")
+        latest = self._jobs.get_latest_for_project(project_id)
+        if latest is not None and latest.status.is_active:
+            raise ConflictError("a job is already in progress for this project")
+        if len(self._photos.list_for_project(project_id)) < MIN_PHOTOS_FOR_RECONSTRUCTION:
+            raise ConflictError(f"at least {MIN_PHOTOS_FOR_RECONSTRUCTION} photos are required")
+        job = Job(id=_new_id(), project_id=project_id)
+        self._jobs.save(job)
+        return job
+
+    def latest(self, project_id: str) -> Job:
+        job = self._jobs.get_latest_for_project(project_id)
+        if job is None:
+            raise NotFoundError(f"no job for project {project_id}")
+        return job
+
+    def execute(self, job: Job) -> Job:
+        """Runs the pipeline for a queued job and persists each state change."""
+        job = job.start()
+        self._jobs.save(job)
+
+        def on_progress(value: float) -> None:
+            nonlocal job
+            job = job.with_progress(value)
+            self._jobs.save(job)
+
+        try:
+            self._pipeline.run(
+                photos=self._photos.list_for_project(job.project_id),
+                photos_dir=self._storage.photos_dir(job.project_id),
+                output_path=self._storage.model_path(job.project_id),
+                on_progress=on_progress,
+            )
+        except Exception as exc:  # noqa: BLE001 - any pipeline failure must be reported
+            job = job.fail(str(exc))
+        else:
+            job = job.succeed()
+        self._jobs.save(job)
+        return job

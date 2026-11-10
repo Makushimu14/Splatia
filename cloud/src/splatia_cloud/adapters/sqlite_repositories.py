@@ -1,0 +1,158 @@
+from __future__ import annotations
+
+import sqlite3
+from contextlib import closing
+from datetime import datetime
+from pathlib import Path
+
+from splatia_cloud.domain.models import GeoPoint, Job, JobStatus, Photo, Project
+
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS projects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS photos (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    latitude REAL,
+    longitude REAL,
+    altitude REAL
+);
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    status TEXT NOT NULL,
+    progress REAL NOT NULL,
+    error TEXT,
+    seq INTEGER NOT NULL DEFAULT 0
+);
+"""
+
+
+class SqliteDatabase:
+    """Opens short-lived connections to one SQLite file (safe across threads)."""
+
+    def __init__(self, path: Path | str) -> None:
+        self._path = str(path)
+        with closing(self.connect()) as conn:
+            conn.executescript(_SCHEMA)
+
+    def connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self._path)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        return conn
+
+
+class SqliteProjectRepository:
+    def __init__(self, db: SqliteDatabase) -> None:
+        self._db = db
+
+    def add(self, project: Project) -> None:
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)",
+                (project.id, project.name, project.created_at.isoformat()),
+            )
+
+    def get(self, project_id: str) -> Project | None:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+        return self._to_project(row) if row else None
+
+    def list(self) -> list[Project]:
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute("SELECT * FROM projects ORDER BY created_at DESC").fetchall()
+        return [self._to_project(row) for row in rows]
+
+    def delete(self, project_id: str) -> None:
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute("DELETE FROM projects WHERE id = ?", (project_id,))
+
+    @staticmethod
+    def _to_project(row: sqlite3.Row) -> Project:
+        return Project(
+            id=row["id"],
+            name=row["name"],
+            created_at=datetime.fromisoformat(row["created_at"]),
+        )
+
+
+class SqlitePhotoRepository:
+    def __init__(self, db: SqliteDatabase) -> None:
+        self._db = db
+
+    def add(self, photo: Photo) -> None:
+        loc = photo.location
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "INSERT INTO photos (id, project_id, filename, latitude, longitude, altitude)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (
+                    photo.id,
+                    photo.project_id,
+                    photo.filename,
+                    loc.latitude if loc else None,
+                    loc.longitude if loc else None,
+                    loc.altitude if loc else None,
+                ),
+            )
+
+    def list_for_project(self, project_id: str) -> list[Photo]:
+        with closing(self._db.connect()) as conn:
+            rows = conn.execute(
+                "SELECT * FROM photos WHERE project_id = ? ORDER BY filename", (project_id,)
+            ).fetchall()
+        return [self._to_photo(row) for row in rows]
+
+    @staticmethod
+    def _to_photo(row: sqlite3.Row) -> Photo:
+        location = None
+        if row["latitude"] is not None and row["longitude"] is not None:
+            location = GeoPoint(row["latitude"], row["longitude"], row["altitude"])
+        return Photo(
+            id=row["id"],
+            project_id=row["project_id"],
+            filename=row["filename"],
+            location=location,
+        )
+
+
+class SqliteJobRepository:
+    def __init__(self, db: SqliteDatabase) -> None:
+        self._db = db
+
+    def save(self, job: Job) -> None:
+        with closing(self._db.connect()) as conn, conn:
+            existing = conn.execute("SELECT seq FROM jobs WHERE id = ?", (job.id,)).fetchone()
+            if existing:
+                conn.execute(
+                    "UPDATE jobs SET status = ?, progress = ?, error = ? WHERE id = ?",
+                    (job.status.value, job.progress, job.error, job.id),
+                )
+                return
+            next_seq = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM jobs").fetchone()[0]
+            conn.execute(
+                "INSERT INTO jobs (id, project_id, status, progress, error, seq)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                (job.id, job.project_id, job.status.value, job.progress, job.error, next_seq),
+            )
+
+    def get_latest_for_project(self, project_id: str) -> Job | None:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT * FROM jobs WHERE project_id = ? ORDER BY seq DESC LIMIT 1",
+                (project_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return Job(
+            id=row["id"],
+            project_id=row["project_id"],
+            status=JobStatus(row["status"]),
+            progress=row["progress"],
+            error=row["error"],
+        )
