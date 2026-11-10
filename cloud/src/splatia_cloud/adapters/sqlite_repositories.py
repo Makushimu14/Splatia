@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from contextlib import closing
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -147,8 +148,36 @@ class SqliteJobRepository:
                 "SELECT * FROM jobs WHERE project_id = ? ORDER BY seq DESC LIMIT 1",
                 (project_id,),
             ).fetchone()
-        if row is None:
-            return None
+        return self._to_job(row) if row else None
+
+    def claim_next(self) -> Job | None:
+        with closing(self._db.connect()) as conn:
+            # IMMEDIATE takes the write lock now, so two workers cannot claim the same job.
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT * FROM jobs WHERE status = ? ORDER BY seq ASC LIMIT 1",
+                (JobStatus.QUEUED.value,),
+            ).fetchone()
+            if row is None:
+                conn.execute("COMMIT")
+                return None
+            conn.execute(
+                "UPDATE jobs SET status = ?, progress = 0, error = NULL WHERE id = ?",
+                (JobStatus.RUNNING.value, row["id"]),
+            )
+            conn.execute("COMMIT")
+        return replace(self._to_job(row), status=JobStatus.RUNNING, progress=0.0, error=None)
+
+    def requeue_running(self) -> int:
+        with closing(self._db.connect()) as conn, conn:
+            cursor = conn.execute(
+                "UPDATE jobs SET status = ?, progress = 0 WHERE status = ?",
+                (JobStatus.QUEUED.value, JobStatus.RUNNING.value),
+            )
+            return cursor.rowcount
+
+    @staticmethod
+    def _to_job(row: sqlite3.Row) -> Job:
         return Job(
             id=row["id"],
             project_id=row["project_id"],

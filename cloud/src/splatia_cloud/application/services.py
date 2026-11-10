@@ -126,8 +126,19 @@ class ReconstructionService:
             raise NotFoundError(f"no job for project {project_id}")
         return job
 
+    def recover_interrupted(self) -> int:
+        """At startup: jobs left 'running' by a crash or restart go back to the queue."""
+        return self._jobs.requeue_running()
+
+    def process_next(self) -> Job | None:
+        """Runs the oldest queued job, if any. Returns the finished job, or None if idle."""
+        job = self._jobs.claim_next()
+        if job is None:
+            return None
+        return self.execute(job)
+
     def execute(self, job: Job) -> Job:
-        """Runs the pipeline for a queued job and persists each state change."""
+        """Runs the pipeline for a job and persists each state change."""
         job = job.start()
         self._jobs.save(job)
 
