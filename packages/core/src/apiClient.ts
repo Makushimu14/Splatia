@@ -1,4 +1,4 @@
-import type { Health, Job, Project, ServerSettings } from './types';
+import type { GeoPoint, Health, Job, Photo, PhotoFile, Project, ServerSettings } from './types';
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -15,9 +15,15 @@ export class ApiError extends Error {
 export class ApiClient {
   private readonly baseUrl: string;
 
+  /**
+   * @param toUploadable converts a local photo descriptor into something the platform's
+   *   fetch can put in a multipart body. Defaults to the descriptor itself, which only
+   *   React Native's legacy fetch understands; Expo's fetch needs a `File` (see mobile).
+   */
   constructor(
     settings: ServerSettings,
     private readonly fetchFn: FetchLike = (input, init) => fetch(input, init),
+    private readonly toUploadable: (file: PhotoFile) => Blob = (file) => file as unknown as Blob,
   ) {
     this.baseUrl = settings.serverUrl;
     this.token = settings.apiToken;
@@ -41,6 +47,30 @@ export class ApiClient {
     return this.request<void>('DELETE', `/projects/${encodeURIComponent(projectId)}`);
   }
 
+  /**
+   * Uploads one photo. GPS is optional: it is only sent when both coordinates are known.
+   * `file` is a React Native file descriptor ({ uri, name, type }) or a Blob.
+   */
+  uploadPhoto(projectId: string, file: PhotoFile | Blob, location?: GeoPoint | null): Promise<Photo> {
+    const form = new FormData();
+    if (file instanceof Blob) {
+      form.append('file', file);
+    } else {
+      // The explicit file name keeps the extension we computed (e.g. .HEIC -> .jpg).
+      form.append('file', this.toUploadable(file), file.name);
+    }
+    if (location) {
+      form.append('latitude', String(location.latitude));
+      form.append('longitude', String(location.longitude));
+      if (location.altitude != null) {
+        form.append('altitude', String(location.altitude));
+      }
+    }
+    return this.request<Photo>('POST', `/projects/${encodeURIComponent(projectId)}/photos`, {
+      form,
+    });
+  }
+
   startJob(projectId: string): Promise<Job> {
     return this.request<Job>('POST', `/projects/${encodeURIComponent(projectId)}/job`);
   }
@@ -52,7 +82,7 @@ export class ApiClient {
   private async request<T>(
     method: string,
     path: string,
-    options: { json?: unknown; auth?: boolean } = {},
+    options: { json?: unknown; form?: FormData; auth?: boolean } = {},
   ): Promise<T> {
     const headers: Record<string, string> = {};
     if (options.auth !== false) {
@@ -67,10 +97,15 @@ export class ApiClient {
       response = await this.fetchFn(`${this.baseUrl}${path}`, {
         method,
         headers,
-        body: options.json !== undefined ? JSON.stringify(options.json) : undefined,
+        // Multipart bodies must not get a Content-Type: fetch adds it with the boundary.
+        body:
+          options.form ?? (options.json !== undefined ? JSON.stringify(options.json) : undefined),
       });
-    } catch {
-      throw new ApiError('Cannot reach the server');
+    } catch (cause) {
+      // Keep the underlying reason (e.g. "Network request failed"): it tells a refused
+      // connection apart from a body the runtime could not send.
+      const reason = cause instanceof Error && cause.message ? `: ${cause.message}` : '';
+      throw new ApiError(`Cannot reach the server${reason}`);
     }
 
     if (!response.ok) {
@@ -87,6 +122,18 @@ export class ApiClient {
       const body = (await response.json()) as { detail?: unknown };
       if (typeof body.detail === 'string') {
         return body.detail;
+      }
+      // FastAPI validation errors: [{ loc: [...], msg: "..." }, ...]
+      if (Array.isArray(body.detail)) {
+        const messages = body.detail
+          .map((issue: { loc?: unknown[]; msg?: unknown }) => {
+            const field = Array.isArray(issue.loc) ? issue.loc.slice(1).join('.') : '';
+            return field ? `${field}: ${String(issue.msg)}` : String(issue.msg);
+          })
+          .filter((message: string) => message !== 'undefined');
+        if (messages.length > 0) {
+          return `${messages.join('; ')} (${response.status})`;
+        }
       }
     } catch {
       // body is not JSON: fall through

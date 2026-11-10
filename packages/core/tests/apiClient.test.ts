@@ -28,6 +28,58 @@ describe('ApiClient', () => {
     expect(calls[0]?.init?.body).toBe(JSON.stringify({ name: 'Train' }));
   });
 
+  describe('uploadPhoto', () => {
+    const photo = { id: 'p', projectId: '1', filename: 'a.jpg', location: null };
+    const file = new Blob(['x'], { type: 'image/jpeg' });
+
+    it('sends the file and GPS as multipart without a JSON content type', async () => {
+      const { fetch, calls } = fakeFetch({ 'POST /projects/1/photos': () => json(photo, 201) });
+      await new ApiClient(settings, fetch).uploadPhoto('1', file, {
+        latitude: 48.85,
+        longitude: 2.35,
+        altitude: 35,
+      });
+      const form = calls[0]?.init?.body as FormData;
+      expect(form).toBeInstanceOf(FormData);
+      expect(form.get('file')).toBeInstanceOf(Blob);
+      expect(form.get('latitude')).toBe('48.85');
+      expect(form.get('longitude')).toBe('2.35');
+      expect(form.get('altitude')).toBe('35');
+      expect(calls[0]?.init?.headers).not.toHaveProperty('Content-Type');
+      expect(calls[0]?.init?.headers).toMatchObject({ Authorization: 'Bearer secret' });
+    });
+
+    it('converts a local descriptor with the platform converter and keeps its file name', async () => {
+      const { fetch, calls } = fakeFetch({ 'POST /projects/1/photos': () => json(photo, 201) });
+      const converted: string[] = [];
+      const client = new ApiClient(settings, fetch, (descriptor) => {
+        converted.push(descriptor.uri);
+        return new Blob(['bytes'], { type: descriptor.type });
+      });
+      await client.uploadPhoto('1', { uri: 'file:///cache/x.jpeg', name: 'IMG_1.jpg', type: 'image/jpeg' });
+      expect(converted).toEqual(['file:///cache/x.jpeg']);
+      const sent = (calls[0]?.init?.body as FormData).get('file') as File;
+      expect(sent.name).toBe('IMG_1.jpg');
+    });
+
+    it('omits the GPS fields when the photo has no location', async () => {
+      const { fetch, calls } = fakeFetch({ 'POST /projects/1/photos': () => json(photo, 201) });
+      await new ApiClient(settings, fetch).uploadPhoto('1', file, null);
+      const form = calls[0]?.init?.body as FormData;
+      expect(form.has('latitude')).toBe(false);
+      expect(form.has('longitude')).toBe(false);
+      expect(form.has('altitude')).toBe(false);
+    });
+
+    it('omits the altitude when only the position is known', async () => {
+      const { fetch, calls } = fakeFetch({ 'POST /projects/1/photos': () => json(photo, 201) });
+      await new ApiClient(settings, fetch).uploadPhoto('1', file, { latitude: 1, longitude: 2 });
+      const form = calls[0]?.init?.body as FormData;
+      expect(form.get('latitude')).toBe('1');
+      expect(form.has('altitude')).toBe(false);
+    });
+  });
+
   it('handles 204 responses', async () => {
     const { fetch } = fakeFetch({
       'DELETE /projects/1': () => new Response(null, { status: 204 }),
@@ -40,6 +92,16 @@ describe('ApiClient', () => {
     await expect(new ApiClient(settings, fetch).startJob('1')).rejects.toMatchObject({
       message: 'busy',
       status: 409,
+    });
+  });
+
+  it('explains FastAPI validation errors', async () => {
+    const detail = [{ loc: ['body', 'file'], msg: 'Field required', type: 'missing' }];
+    const { fetch } = fakeFetch({ 'POST /projects/1/photos': () => json({ detail }, 422) });
+    const file = new Blob(['x']);
+    await expect(new ApiClient(settings, fetch).uploadPhoto('1', file)).rejects.toMatchObject({
+      message: 'file: Field required (422)',
+      status: 422,
     });
   });
 

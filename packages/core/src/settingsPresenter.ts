@@ -1,3 +1,4 @@
+import { StatefulPresenter } from './presenter';
 import type { SettingsGateway } from './settingsGateway';
 import type { ServerSettings } from './types';
 
@@ -13,20 +14,9 @@ export interface SettingsState {
 export type SettingsListener = (state: SettingsState) => void;
 
 /** Presentation logic of the settings screen, independent from any UI toolkit (MVP). */
-export class SettingsPresenter {
-  private state: SettingsState = { serverUrl: '', apiToken: '', status: 'idle', message: '' };
-  private readonly listeners = new Set<SettingsListener>();
-
-  constructor(private readonly gateway: SettingsGateway) {}
-
-  getState(): SettingsState {
-    return this.state;
-  }
-
-  subscribe(listener: SettingsListener): () => void {
-    this.listeners.add(listener);
-    listener(this.state);
-    return () => this.listeners.delete(listener);
+export class SettingsPresenter extends StatefulPresenter<SettingsState> {
+  constructor(private readonly gateway: SettingsGateway) {
+    super({ serverUrl: '', apiToken: '', status: 'idle', message: '' });
   }
 
   async init(): Promise<void> {
@@ -63,11 +53,7 @@ export class SettingsPresenter {
   }
 
   private currentSettings(): ServerSettings {
-    return { serverUrl: this.state.serverUrl, apiToken: this.state.apiToken };
-  }
-
-  private update(patch: Partial<SettingsState>): void {
-    this.state = { ...this.state, ...patch };
-    this.listeners.forEach((listener) => listener(this.state));
+    const { serverUrl, apiToken } = this.getState();
+    return { serverUrl, apiToken };
   }
 }
