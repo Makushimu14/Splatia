@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FileKeyValueStorage } from '../src/main/fileStorage';
-import { SettingsService } from '../src/main/settingsService';
+import { LocalSettingsGateway } from '@splatia/core';
 
 let dir: string;
 let file: string;
@@ -40,23 +40,13 @@ describe('FileKeyValueStorage', () => {
   });
 });
 
-describe('SettingsService', () => {
-  it('saves normalized settings that load back', async () => {
-    const service = new SettingsService(new FileKeyValueStorage(file));
-    await service.save({ serverUrl: 'http://pc:8000/', apiToken: ' tok ' });
-    expect(await service.load()).toEqual({ serverUrl: 'http://pc:8000', apiToken: 'tok' });
-  });
-
-  it('rejects an invalid address', async () => {
-    const service = new SettingsService(new FileKeyValueStorage(file));
-    await expect(service.save({ serverUrl: 'oops', apiToken: '' })).rejects.toThrow(
-      /Invalid server address/,
-    );
-  });
-
-  it('reports an invalid address without touching the network', async () => {
-    const service = new SettingsService(new FileKeyValueStorage(file));
-    const result = await service.testConnection({ serverUrl: 'oops', apiToken: '' });
-    expect(result).toMatchObject({ ok: false, reason: 'invalid-url' });
+describe('settings persisted in a file', () => {
+  it('survives an application restart', async () => {
+    await new LocalSettingsGateway(new FileKeyValueStorage(file)).save({
+      serverUrl: 'http://pc:8000/',
+      apiToken: ' tok ',
+    });
+    const reloaded = await new LocalSettingsGateway(new FileKeyValueStorage(file)).load();
+    expect(reloaded).toEqual({ serverUrl: 'http://pc:8000', apiToken: 'tok' });
   });
 });

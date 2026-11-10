@@ -1,5 +1,5 @@
-import type { ServerSettings } from '@splatia/core';
-import type { SettingsGateway } from '../../shared/settingsGateway';
+import type { SettingsGateway } from './settingsGateway';
+import type { ServerSettings } from './types';
 
 export type SettingsStatus = 'idle' | 'testing' | 'success' | 'error';
 
@@ -10,16 +10,20 @@ export interface SettingsState {
   message: string;
 }
 
-type Listener = (state: SettingsState) => void;
+export type SettingsListener = (state: SettingsState) => void;
 
-/** Presentation logic of the settings screen, independent from the DOM (MVP). */
+/** Presentation logic of the settings screen, independent from any UI toolkit (MVP). */
 export class SettingsPresenter {
   private state: SettingsState = { serverUrl: '', apiToken: '', status: 'idle', message: '' };
-  private readonly listeners = new Set<Listener>();
+  private readonly listeners = new Set<SettingsListener>();
 
   constructor(private readonly gateway: SettingsGateway) {}
 
-  subscribe(listener: Listener): () => void {
+  getState(): SettingsState {
+    return this.state;
+  }
+
+  subscribe(listener: SettingsListener): () => void {
     this.listeners.add(listener);
     listener(this.state);
     return () => this.listeners.delete(listener);

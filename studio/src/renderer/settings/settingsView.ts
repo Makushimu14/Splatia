@@ -1,4 +1,4 @@
-import type { SettingsPresenter, SettingsState } from './SettingsPresenter';
+import type { SettingsPresenter, SettingsState } from '@splatia/core';
 
 /** Thin DOM binding: no logic, everything is delegated to the presenter. */
 export function mountSettingsView(root: HTMLElement, presenter: SettingsPresenter): void {

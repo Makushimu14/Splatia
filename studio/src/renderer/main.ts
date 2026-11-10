@@ -1,5 +1,5 @@
+import { SettingsPresenter } from '@splatia/core';
 import type { SettingsGateway } from '../shared/settingsGateway';
-import { SettingsPresenter } from './settings/SettingsPresenter';
 import { mountSettingsView } from './settings/settingsView';
 
 declare global {

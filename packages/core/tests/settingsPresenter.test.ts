@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ConnectionResult, ServerSettings } from '@splatia/core';
-import type { SettingsGateway } from '../src/shared/settingsGateway';
-import { SettingsPresenter } from '../src/renderer/settings/SettingsPresenter';
+import type { ConnectionResult } from '../src/connectionTester';
+import type { SettingsGateway } from '../src/settingsGateway';
+import { SettingsPresenter } from '../src/settingsPresenter';
+import type { ServerSettings } from '../src/types';
 
 function makeGateway(overrides: Partial<SettingsGateway> = {}): SettingsGateway {
   return {

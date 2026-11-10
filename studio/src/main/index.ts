@@ -1,11 +1,10 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain } from 'electron';
-import type { ServerSettings } from '@splatia/core';
+import { LocalSettingsGateway, type ServerSettings, type SettingsGateway } from '@splatia/core';
 import { SETTINGS_CHANNELS } from '../shared/settingsGateway';
 import { FileKeyValueStorage } from './fileStorage';
-import { SettingsService } from './settingsService';
 
-function registerIpc(settings: SettingsService): void {
+function registerIpc(settings: SettingsGateway): void {
   ipcMain.handle(SETTINGS_CHANNELS.load, () => settings.load());
   ipcMain.handle(SETTINGS_CHANNELS.save, (_event, value: ServerSettings) => settings.save(value));
   ipcMain.handle(SETTINGS_CHANNELS.testConnection, (_event, value: ServerSettings) =>
@@ -34,7 +33,7 @@ function createWindow(): void {
 
 app.whenReady().then(() => {
   const storage = new FileKeyValueStorage(join(app.getPath('userData'), 'settings.json'));
-  registerIpc(new SettingsService(storage));
+  registerIpc(new LocalSettingsGateway(storage));
   createWindow();
 });
 
