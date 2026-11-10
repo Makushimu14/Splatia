@@ -20,3 +20,14 @@ jobs:
       - run: ruff check .
       - run: mypy
       - run: pytest -q
+
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --workspace @splatia/core
+      - run: npm run typecheck --workspace @splatia/core
+      - run: npm test --workspace @splatia/core
