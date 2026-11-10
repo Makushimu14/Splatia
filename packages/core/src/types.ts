@@ -13,6 +13,27 @@ export interface Project {
   modelAvailable: boolean;
 }
 
+/** GPS position of a photo. Always optional. */
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+  altitude?: number | null;
+}
+
+export interface Photo {
+  id: string;
+  projectId: string;
+  filename: string;
+  location?: GeoPoint | null;
+}
+
+/** A local photo to upload (React Native file descriptor, or a Blob on desktop). */
+export interface PhotoFile {
+  uri: string;
+  name: string;
+  type: string;
+}
+
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 
 export interface Job {

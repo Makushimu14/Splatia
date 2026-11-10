@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { SettingsPresenter, SettingsStatus } from '@splatia/core';
-import { usePresenterState } from './usePresenterState';
+import { usePresenter } from '../usePresenter';
 
 const STATUS_COLORS: Record<SettingsStatus, string> = {
   idle: '#666',
@@ -25,7 +25,7 @@ interface Props {
 }
 
 export function SettingsScreen({ presenter }: Props) {
-  const state = usePresenterState(presenter);
+  const state = usePresenter(presenter);
 
   useEffect(() => {
     void presenter.init();

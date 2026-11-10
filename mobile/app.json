@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.splatia.mobile",
+      "permissions": ["ACCESS_MEDIA_LOCATION"],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -30,6 +31,14 @@
     },
     "plugins": [
       "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Splatia needs access to your photos to build 3D models from them.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       [
         "expo-build-properties",
         {
