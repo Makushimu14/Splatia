@@ -20,3 +20,40 @@ jobs:
       - run: ruff check .
       - run: mypy
       - run: pytest -q
+
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --workspace @splatia/core
+      - run: npm run typecheck --workspace @splatia/core
+      - run: npm test --workspace @splatia/core
+
+  studio:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Electron's binary is not needed for typecheck/tests/build.
+      - run: npm install --ignore-scripts
+      - run: npm run typecheck --workspace @splatia/studio
+      - run: npm test --workspace @splatia/studio
+      - run: npm run build --workspace @splatia/studio
+
+  mobile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --ignore-scripts
+      - run: npm run typecheck --workspace @splatia/mobile
+      - run: npm test --workspace @splatia/mobile
+      - run: npx expo export --platform android
+        working-directory: mobile
