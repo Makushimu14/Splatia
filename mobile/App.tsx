@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import * as SecureStore from 'expo-secure-store';
-import { SafeAreaView } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { LocalSettingsGateway, SettingsPresenter } from '@splatia/core';
 import { SettingsScreen } from './src/features/settings/SettingsScreen';
 import { SecureStoreStorage } from './src/storage/SecureStoreStorage';
@@ -11,9 +11,11 @@ const settingsPresenter = new SettingsPresenter(gateway);
 
 export default function App() {
   return (
-    <SafeAreaView style={{ flex: 1 }}>
-      <SettingsScreen presenter={settingsPresenter} />
-      <StatusBar style="auto" />
-    </SafeAreaView>
+    <SafeAreaProvider>
+      <SafeAreaView style={{ flex: 1, backgroundColor: '#ffffff' }}>
+        <SettingsScreen presenter={settingsPresenter} />
+        <StatusBar style="auto" />
+      </SafeAreaView>
+    </SafeAreaProvider>
   );
 }
