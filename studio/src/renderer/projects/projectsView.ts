@@ -1,0 +1,63 @@
+import type { ModelsPresenter, ModelsState, OpenedModel, Project } from '@splatia/core';
+
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+function describe(project: Project): string {
+  const photos = `${project.photoCount} photo${project.photoCount === 1 ? '' : 's'}`;
+  return `${photos} · ${project.modelAvailable ? '3D model ready' : 'no 3D model yet'}`;
+}
+
+/** Thin DOM binding: the server's projects, each openable in the 3D view. */
+export function mountProjectsView(
+  root: HTMLElement,
+  presenter: ModelsPresenter,
+  onOpened: (model: OpenedModel) => void,
+): void {
+  root.innerHTML = `
+    <section class="panel">
+      <div class="panel-head">
+        <h1>Projects</h1>
+        <button type="button" id="refresh-btn" class="secondary">Refresh</button>
+      </div>
+      <p id="projects-error" class="error" role="alert"></p>
+      <ul id="projects-list" class="projects"></ul>
+    </section>`;
+
+  const list = root.querySelector<HTMLUListElement>('#projects-list')!;
+  const error = root.querySelector<HTMLElement>('#projects-error')!;
+  const refresh = root.querySelector<HTMLButtonElement>('#refresh-btn')!;
+  let projects: Project[] = [];
+
+  refresh.addEventListener('click', () => void presenter.load());
+  list.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>('button[data-id]');
+    const project = projects.find((p) => p.id === button?.dataset['id']);
+    if (!project) return;
+    void presenter.open(project).then((model) => {
+      if (model) onOpened(model);
+    });
+  });
+
+  presenter.subscribe((state: ModelsState) => {
+    projects = state.projects;
+    refresh.disabled = state.loading;
+    error.textContent = state.error;
+    if (state.projects.length === 0) {
+      list.innerHTML = `<li class="muted">${state.loading ? 'Loading…' : 'No project on the server yet.'}</li>`;
+      return;
+    }
+    list.innerHTML = state.projects
+      .map((p) => {
+        const opening = state.openingId === p.id;
+        const label = opening ? 'Downloading…' : 'Open 3D view';
+        const disabled = !p.modelAvailable || state.openingId !== null ? 'disabled' : '';
+        return `<li class="project">
+            <div><strong>${escapeHtml(p.name)}</strong><span class="muted">${describe(p)}</span></div>
+            <button type="button" data-id="${escapeHtml(p.id)}" ${disabled}>${label}</button>
+          </li>`;
+      })
+      .join('');
+  });
+}

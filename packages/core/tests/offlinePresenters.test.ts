@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PickedPhoto } from '../src/offline/model';
-import { ProjectPresenter, type JobApi } from '../src/offline/projectPresenter';
+import { JOB_POLL_MS, ProjectPresenter, type JobApi } from '../src/offline/projectPresenter';
 import { ProjectsPresenter } from '../src/offline/projectsPresenter';
 import { SyncService } from '../src/offline/syncService';
 import type { Job } from '../src/types';
@@ -181,6 +181,105 @@ describe('ProjectPresenter', () => {
     const unconfigured = makePresenter(null);
     await unconfigured.refreshJob();
     expect(unconfigured.getState().error).toMatch(/Settings/);
+  });
+
+  describe('following the generation', () => {
+    type Task = { run: () => void; ms: number; cancelled: boolean };
+    let tasks: Task[];
+    const scheduler = (run: () => void, ms: number) => {
+      const task = { run, ms, cancelled: false };
+      tasks.push(task);
+      return () => {
+        task.cancelled = true;
+      };
+    };
+    const runPending = async () => {
+      const due = tasks.filter((t) => !t.cancelled);
+      tasks = [];
+      due.forEach((t) => t.run());
+      await new Promise((r) => setTimeout(r, 0));
+    };
+    const job = (status: Job['status'], progress = 0): Job => ({ id: 'j', projectId: 'p1', status, progress });
+
+    beforeEach(async () => {
+      tasks = [];
+      await store.saveProject(project('a', 'p1'));
+    });
+
+    function watched(api: JobApi) {
+      return new ProjectPresenter('a', store, files, sync, () => api, newId, now, scheduler);
+    }
+
+    it('checks again every few seconds until the generation ends', async () => {
+      const statuses = [job('running', 0.5), job('succeeded', 1)];
+      const api = jobs({
+        startJob: vi.fn(async () => job('queued')),
+        getJob: vi.fn(async () => statuses.shift()!),
+      });
+      const presenter = watched(api);
+      await presenter.watchJob();
+      expect(presenter.getState().job?.status).toBe('running');
+      expect(tasks).toHaveLength(1);
+      expect(tasks[0]?.ms).toBe(JOB_POLL_MS);
+
+      await runPending();
+      expect(presenter.getState().job).toMatchObject({ status: 'succeeded', progress: 1 });
+      expect(tasks).toHaveLength(0);
+    });
+
+    it('starts following right after the generation is started', async () => {
+      const api = jobs({
+        startJob: vi.fn(async () => job('queued')),
+        getJob: vi.fn(async () => job('succeeded', 1)),
+      });
+      const presenter = watched(api);
+      await presenter.watchJob();
+      await presenter.startJob();
+      expect(presenter.getState().job?.status).toBe('queued');
+      await runPending();
+      expect(presenter.getState().job?.status).toBe('succeeded');
+    });
+
+    it('stops when the screen is closed', async () => {
+      const api = jobs({ getJob: vi.fn(async () => job('running')) });
+      const presenter = watched(api);
+      await presenter.watchJob();
+      presenter.stopWatching();
+      expect(tasks.every((t) => t.cancelled)).toBe(true);
+      await presenter.refreshJob();
+      expect(tasks).toHaveLength(1);
+      expect(tasks.at(-1)?.cancelled).toBe(true);
+    });
+
+    it('does not poll when the screen is not watching', async () => {
+      const presenter = watched(jobs({ getJob: vi.fn(async () => job('running')) }));
+      await presenter.refreshJob();
+      expect(tasks).toHaveLength(0);
+    });
+
+    it('stays silent without a generation or without network', async () => {
+      const presenter = watched(jobs({ getJob: async () => { throw new Error('no job for project p1'); } }));
+      await presenter.watchJob();
+      expect(presenter.getState()).toMatchObject({ job: null, error: '' });
+      expect(tasks).toHaveLength(0);
+    });
+
+    it('keeps polling through a temporary network error while running', async () => {
+      let calls = 0;
+      const api = jobs({
+        getJob: vi.fn(async () => {
+          calls++;
+          if (calls === 2) throw new Error('Cannot reach the server');
+          return job('running');
+        }),
+      });
+      const presenter = watched(api);
+      await presenter.watchJob();
+      await runPending();
+      expect(presenter.getState().error).toMatch(/Cannot reach/);
+      // The last known status is still "running": try again later.
+      expect(tasks).toHaveLength(1);
+    });
   });
 
   it('shows the photos already on the server', async () => {

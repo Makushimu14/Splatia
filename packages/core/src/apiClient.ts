@@ -1,5 +1,11 @@
 import type { GeoPoint, Health, Job, Photo, PhotoFile, Project, ServerSettings } from './types';
 
+interface RequestOptions {
+  json?: unknown;
+  form?: FormData;
+  auth?: boolean;
+}
+
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
 export class ApiError extends Error {
@@ -103,11 +109,25 @@ export class ApiClient {
     return this.request<Job>('GET', `/projects/${encodeURIComponent(projectId)}/job`);
   }
 
+  /** The generated 3D model (PLY bytes). */
+  async downloadModel(projectId: string): Promise<ArrayBuffer> {
+    const response = await this.send('GET', `/projects/${encodeURIComponent(projectId)}/model`);
+    return response.arrayBuffer();
+  }
+
   private async request<T>(
     method: string,
     path: string,
-    options: { json?: unknown; form?: FormData; auth?: boolean } = {},
+    options: RequestOptions = {},
   ): Promise<T> {
+    const response = await this.send(method, path, options);
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return (await response.json()) as T;
+  }
+
+  private async send(method: string, path: string, options: RequestOptions = {}): Promise<Response> {
     const headers: Record<string, string> = {};
     if (options.auth !== false) {
       headers['Authorization'] = `Bearer ${this.token}`;
@@ -135,10 +155,7 @@ export class ApiClient {
     if (!response.ok) {
       throw new ApiError(await this.errorMessage(response), response.status);
     }
-    if (response.status === 204) {
-      return undefined as T;
-    }
-    return (await response.json()) as T;
+    return response;
   }
 
   private async errorMessage(response: Response): Promise<string> {

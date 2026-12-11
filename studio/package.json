@@ -12,10 +12,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@splatia/core": "*"
+    "@sparkjsdev/spark": "^2.4.0",
+    "@splatia/core": "*",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "@types/three": "^0.187.0",
     "electron": "^33.0.0",
     "electron-vite": "^2.3.0",
     "typescript": "^5.6.0",

@@ -10,4 +10,6 @@ export * from './serverUrl';
 export * from './settingsGateway';
 export * from './settingsPresenter';
 export * from './settingsRepository';
+export * from './studio/modelsPresenter';
+export * from './studio/plyInfo';
 export * from './types';

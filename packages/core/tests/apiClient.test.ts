@@ -110,6 +110,25 @@ describe('ApiClient', () => {
     });
   });
 
+  it('downloads the model as bytes', async () => {
+    const { fetch, calls } = fakeFetch({
+      'GET /projects/a%2Fb/model': () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }),
+    });
+    const bytes = await new ApiClient(settings, fetch).downloadModel('a/b');
+    expect([...new Uint8Array(bytes)]).toEqual([1, 2, 3]);
+    expect((calls[0]?.init?.headers as Record<string, string>)['Authorization']).toBe('Bearer secret');
+  });
+
+  it('reports a missing model with the server message', async () => {
+    const { fetch } = fakeFetch({
+      'GET /projects/1/model': () => json({ detail: 'model not available' }, 404),
+    });
+    await expect(new ApiClient(settings, fetch).downloadModel('1')).rejects.toMatchObject({
+      message: 'model not available',
+      status: 404,
+    });
+  });
+
   it('handles 204 responses', async () => {
     const { fetch } = fakeFetch({
       'DELETE /projects/1': () => new Response(null, { status: 204 }),
