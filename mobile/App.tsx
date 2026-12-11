@@ -6,76 +6,99 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   ApiClient,
   LocalSettingsGateway,
-  ProjectDetailPresenter,
+  ProjectPresenter,
   ProjectsPresenter,
   SettingsPresenter,
-  type Project,
+  SyncService,
+  type LocalProject,
 } from '@splatia/core';
-import { ProjectScreen } from './src/features/projects/ProjectScreen';
+import { ProjectScreen, type RemotePhotoSource } from './src/features/projects/ProjectScreen';
 import { ProjectsScreen } from './src/features/projects/ProjectsScreen';
 import { SettingsScreen } from './src/features/settings/SettingsScreen';
 import { expoPhotoPicker } from './src/media/photoPicker';
 import { toUploadableFile } from './src/media/uploadableFile';
+import { ExpoPhotoFileStore } from './src/storage/ExpoPhotoFileStore';
+import { openLocalDatabase } from './src/storage/openLocalDatabase';
 import { SecureStoreStorage } from './src/storage/SecureStoreStorage';
+import { SqliteLocalStore } from './src/storage/SqliteLocalStore';
 import { Button, colors } from './src/ui/components';
 
 // Composition root: the only place where concrete implementations are wired together.
 const gateway = new LocalSettingsGateway(new SecureStoreStorage(SecureStore));
 const settingsPresenter = new SettingsPresenter(gateway);
+const photoFiles = new ExpoPhotoFileStore();
+
+/** The server client follows the saved settings; null while they are incomplete. */
+let apiClient: ApiClient | null = null;
+async function reloadApiClient(): Promise<void> {
+  const settings = await gateway.load();
+  apiClient = settings.apiToken === '' ? null : new ApiClient(settings, undefined, toUploadableFile);
+}
+const currentApi = () => apiClient;
+const remotePhoto: RemotePhotoSource = (projectId, photoId) =>
+  apiClient?.photoSource(projectId, photoId) ?? null;
+
+interface LocalData {
+  store: SqliteLocalStore;
+  sync: SyncService;
+  projects: ProjectsPresenter;
+}
+
+/** Opens the phone's database once; the app works offline from then on. */
+function useLocalData(): { data: LocalData | null; error: string } {
+  const [data, setData] = useState<LocalData | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    openLocalDatabase()
+      .then((db) => {
+        const store = new SqliteLocalStore(db);
+        const sync = new SyncService(store, photoFiles, currentApi);
+        setData({ store, sync, projects: new ProjectsPresenter(store, sync) });
+      })
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open the database'));
+  }, []);
+  return { data, error };
+}
 
 type Tab = 'projects' | 'settings';
 
-/** Rebuilds the API client from the saved settings each time the user comes back to a tab. */
-function useApiClient(tab: Tab): ApiClient | null {
-  const [client, setClient] = useState<ApiClient | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void gateway.load().then((settings) => {
-      if (!cancelled) {
-        setClient(
-          settings.apiToken === '' ? null : new ApiClient(settings, undefined, toUploadableFile),
-        );
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [tab]);
-  return client;
-}
-
 export default function App() {
-  const [tab, setTab] = useState<Tab>('settings');
-  const [project, setProject] = useState<Project | null>(null);
-  const client = useApiClient(tab);
+  const [tab, setTab] = useState<Tab>('projects');
+  const [project, setProject] = useState<LocalProject | null>(null);
+  const { data, error } = useLocalData();
 
-  const projectsPresenter = useMemo(() => (client ? new ProjectsPresenter(client) : null), [client]);
-  const detailPresenter = useMemo(
-    () => (client && project ? new ProjectDetailPresenter(client, project.id) : null),
-    [client, project],
+  useEffect(() => {
+    // Settings may have just been saved: rebuild the client when switching tabs.
+    void reloadApiClient();
+  }, [tab]);
+
+  const projectPresenter = useMemo(
+    () =>
+      data && project
+        ? new ProjectPresenter(project.localId, data.store, photoFiles, data.sync, currentApi)
+        : null,
+    [data, project],
   );
 
   function renderProjects() {
-    if (!projectsPresenter) {
+    if (!data) {
       return (
         <View style={styles.notice}>
-          <Text style={styles.noticeText}>
-            Enter the server address and the access token in Settings first.
-          </Text>
+          <Text style={error ? styles.errorText : styles.noticeText}>{error || 'Opening…'}</Text>
         </View>
       );
     }
-    if (project && detailPresenter) {
+    if (projectPresenter) {
       return (
         <ProjectScreen
-          projectName={project.name}
-          presenter={detailPresenter}
+          presenter={projectPresenter}
           picker={expoPhotoPicker}
+          remotePhoto={remotePhoto}
           onBack={() => setProject(null)}
         />
       );
     }
-    return <ProjectsScreen presenter={projectsPresenter} onOpen={setProject} />;
+    return <ProjectsScreen presenter={data.projects} onOpen={setProject} />;
   }
 
   return (
@@ -105,4 +128,5 @@ const styles = StyleSheet.create({
   tab: { flex: 1 },
   notice: { flex: 1, padding: 24, justifyContent: 'center' },
   noticeText: { color: colors.text, fontSize: 16 },
+  errorText: { color: colors.error, fontSize: 16 },
 });
