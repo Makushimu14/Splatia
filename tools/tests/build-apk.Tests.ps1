@@ -16,6 +16,15 @@ Describe 'Get-AppVersion' {
     }
 }
 
+Describe 'Get-TargetArchitectures' {
+    It 'builds for 32-bit and 64-bit ARM phones by default' {
+        (Get-TargetArchitectures $false) -join ',' | Should Be 'armeabi-v7a,arm64-v8a'
+    }
+    It 'adds the x86 emulators on request' {
+        (Get-TargetArchitectures $true) -join ',' | Should Be 'armeabi-v7a,arm64-v8a,x86,x86_64'
+    }
+}
+
 Describe 'Set-GradleArchitectures' {
     It 'replaces the existing line' {
         $file = New-TempFile "a=1`nreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64`nb=2`n"
