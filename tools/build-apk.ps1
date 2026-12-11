@@ -23,7 +23,7 @@ param(
     [string]$WorkDir = ((Split-Path -Qualifier $PSScriptRoot) + '\sapk'),
     # Folder that receives the APK.
     [string]$OutputDir = (Join-Path (Split-Path $PSScriptRoot -Parent) 'mobile\dist'),
-    # Also build for 32-bit phones and emulators (bigger APK, longer build).
+    # Also build for the x86 emulators (bigger APK, longer build).
     [switch]$AllArchitectures,
     [string]$JavaHome = $(if ($env:JAVA_HOME) { $env:JAVA_HOME } else { 'C:\Program Files\Android\Android Studio\jbr' }),
     [string]$AndroidHome = $(if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' })
@@ -36,6 +36,14 @@ $ErrorActionPreference = 'Stop'
 function Get-AppVersion([string]$AppJsonPath) {
     $config = Get-Content -LiteralPath $AppJsonPath -Raw -Encoding UTF8 | ConvertFrom-Json
     return $config.expo.version
+}
+
+# Phones: 64-bit ARM, and 32-bit ARM, which many Android 9 phones still run even on a 64-bit
+# processor (the APK is then refused with a bare "App not installed"). x86: emulators only.
+function Get-TargetArchitectures([bool]$IncludeEmulators) {
+    $phones = @('armeabi-v7a', 'arm64-v8a')
+    if ($IncludeEmulators) { return $phones + @('x86', 'x86_64') }
+    return $phones
 }
 
 function Set-GradleArchitectures([string]$GradlePropertiesPath, [string[]]$Architectures) {
@@ -165,7 +173,7 @@ function Invoke-ApkBuild {
         try { & npx expo prebuild --platform android --no-install } finally { Pop-Location }
     }
     $android = Join-Path $mobile 'android'
-    $architectures = if ($AllArchitectures) { @('armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64') } else { @('arm64-v8a') }
+    $architectures = Get-TargetArchitectures $AllArchitectures
     Set-GradleArchitectures (Join-Path $android 'gradle.properties') $architectures
     Add-CmakeObjectPathLimit (Join-Path $android 'app\build.gradle')
 
