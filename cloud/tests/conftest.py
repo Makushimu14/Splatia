@@ -14,6 +14,7 @@ from splatia_cloud.adapters.sqlite_repositories import (
     SqlitePhotoRepository,
     SqliteProjectRepository,
 )
+from splatia_cloud.adapters.thumbnails import PillowThumbnailMaker
 from splatia_cloud.api.app import create_app
 from splatia_cloud.application.ports import ProgressCallback
 from splatia_cloud.application.services import ProjectService, ReconstructionService
@@ -62,7 +63,7 @@ def env(tmp_path: Path) -> Env:
     storage = LocalFileStorage(tmp_path / "files")
     pipeline = RecordingPipeline()
     return Env(
-        projects=ProjectService(projects, photos, storage),
+        projects=ProjectService(projects, photos, storage, PillowThumbnailMaker()),
         reconstruction=ReconstructionService(projects, photos, jobs, storage, pipeline),
         pipeline=pipeline,
     )

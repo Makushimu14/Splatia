@@ -45,7 +45,21 @@ class FileStorage(Protocol):
     def photo_path(self, project_id: str, filename: str) -> Path: ...
     def photos_dir(self, project_id: str) -> Path: ...
     def model_path(self, project_id: str) -> Path: ...
+    def thumbnail_path(self, project_id: str, photo_filename: str) -> Path: ...
     def delete_project(self, project_id: str) -> None: ...
+
+
+class ThumbnailUnavailableError(Exception):
+    """The photo cannot be read as an image (damaged file, unsupported format)."""
+
+
+class ThumbnailMaker(Protocol):
+    def make(self, source: Path, target: Path) -> None:
+        """Writes a small upright JPEG of `source` to `target`, all at once.
+
+        Raises ThumbnailUnavailableError when the photo cannot be read.
+        """
+        ...
 
 
 class ReconstructionPipeline(Protocol):

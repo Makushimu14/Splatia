@@ -28,6 +28,7 @@ from splatia_cloud.adapters.sqlite_repositories import (
     SqlitePhotoRepository,
     SqliteProjectRepository,
 )
+from splatia_cloud.adapters.thumbnails import PillowThumbnailMaker
 from splatia_cloud.api.schemas import HealthOut, JobOut, PhotoOut, ProjectCreate, ProjectOut
 from splatia_cloud.application.ports import ReconstructionPipeline
 from splatia_cloud.application.services import ProjectService, ReconstructionService
@@ -58,7 +59,7 @@ def create_app(
     job_repo = SqliteJobRepository(db)
     storage = LocalFileStorage(settings.data_dir / "projects")
     services = Services(
-        projects=ProjectService(project_repo, photo_repo, storage),
+        projects=ProjectService(project_repo, photo_repo, storage, PillowThumbnailMaker()),
         reconstruction=ReconstructionService(
             project_repo, photo_repo, job_repo, storage, pipeline or FakePipeline()
         ),
@@ -178,6 +179,15 @@ def create_app(
     def download_photo(project_id: str, photo_id: str) -> FileResponse:
         # The media type follows the stored extension (.jpg / .png).
         return FileResponse(services.projects.photo_file(project_id, photo_id))
+
+    @app.get("/projects/{project_id}/photos/{photo_id}/thumbnail", dependencies=auth)
+    def download_thumbnail(project_id: str, photo_id: str) -> FileResponse:
+        return FileResponse(
+            services.projects.photo_thumbnail(project_id, photo_id),
+            media_type="image/jpeg",
+            # A stored photo never changes: the phone can keep its thumbnail for a day.
+            headers={"Cache-Control": "private, max-age=86400"},
+        )
 
     @app.post(
         "/projects/{project_id}/job",

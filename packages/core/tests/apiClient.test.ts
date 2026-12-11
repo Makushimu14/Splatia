@@ -110,6 +110,13 @@ describe('ApiClient', () => {
     });
   });
 
+  it('gives where to load the small version of a photo', () => {
+    expect(new ApiClient(settings).photoThumbnailSource('a b', 'x/y')).toEqual({
+      uri: 'http://srv:8000/projects/a%20b/photos/x%2Fy/thumbnail',
+      headers: { Authorization: 'Bearer secret' },
+    });
+  });
+
   it('downloads the model as bytes', async () => {
     const { fetch, calls } = fakeFetch({
       'GET /projects/a%2Fb/model': () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }),

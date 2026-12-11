@@ -36,7 +36,12 @@ async function reloadApiClient(): Promise<void> {
 }
 const currentApi = () => apiClient;
 const remotePhoto: RemotePhotoSource = (projectId, photoId) =>
-  apiClient?.photoSource(projectId, photoId) ?? null;
+  apiClient === null
+    ? null
+    : {
+        thumbnail: apiClient.photoThumbnailSource(projectId, photoId),
+        full: apiClient.photoSource(projectId, photoId),
+      };
 
 interface LocalData {
   store: SqliteLocalStore;
