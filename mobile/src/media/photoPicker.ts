@@ -29,7 +29,8 @@ export const expoPhotoPicker: PhotoPicker = {
       exif: true,
       // iPhones shoot HEIF by default; ask iOS for the most compatible representation (JPEG).
       preferredAssetRepresentationMode:
-        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,    });
+        ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
+    });
     if (result.canceled) return { photos: [], skipped: [] };
     return toPickResult(result.assets);
   },
