@@ -122,8 +122,11 @@ def create_app(
         response_model=ProjectOut,
         status_code=status.HTTP_201_CREATED,
     )
-    def create_project(body: ProjectCreate) -> ProjectOut:
-        return project_out(services.projects.create(body.name).id)
+    def create_project(body: ProjectCreate, response: Response) -> ProjectOut:
+        project, created = services.projects.create(body.name, body.client_id)
+        if not created:
+            response.status_code = status.HTTP_200_OK
+        return project_out(project.id)
 
     @app.get("/projects/{project_id}", dependencies=auth, response_model=ProjectOut)
     def get_project(project_id: str) -> ProjectOut:
@@ -146,10 +149,12 @@ def create_app(
     )
     async def upload_photo(
         project_id: str,
+        response: Response,
         file: Annotated[UploadFile, File()],
         latitude: Annotated[float | None, Form()] = None,
         longitude: Annotated[float | None, Form()] = None,
         altitude: Annotated[float | None, Form()] = None,
+        client_id: Annotated[str | None, Form(alias="clientId")] = None,
     ) -> PhotoOut:
         if (latitude is None) != (longitude is None):
             raise ValidationError("latitude and longitude must be provided together")
@@ -158,10 +163,21 @@ def create_app(
             if latitude is not None and longitude is not None
             else None
         )
-        photo = services.projects.add_photo(
-            project_id, file.filename or "", await file.read(), location
+        photo, added = services.projects.add_photo(
+            project_id, file.filename or "", await file.read(), location, client_id
         )
+        if not added:
+            response.status_code = status.HTTP_200_OK
         return PhotoOut.build(photo)
+
+    @app.get("/projects/{project_id}/photos", dependencies=auth, response_model=list[PhotoOut])
+    def list_photos(project_id: str) -> list[PhotoOut]:
+        return [PhotoOut.build(p) for p in services.projects.photos(project_id)]
+
+    @app.get("/projects/{project_id}/photos/{photo_id}/file", dependencies=auth)
+    def download_photo(project_id: str, photo_id: str) -> FileResponse:
+        # The media type follows the stored extension (.jpg / .png).
+        return FileResponse(services.projects.photo_file(project_id, photo_id))
 
     @app.post(
         "/projects/{project_id}/job",

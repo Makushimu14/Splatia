@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -7,6 +8,13 @@ from enum import StrEnum
 from splatia_cloud.domain.errors import ValidationError
 
 MAX_PROJECT_NAME_LENGTH = 120
+_CLIENT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
+def validate_client_id(client_id: str | None) -> None:
+    """Identifier chosen by the app so that a retry does not create a duplicate."""
+    if client_id is not None and _CLIENT_ID.fullmatch(client_id) is None:
+        raise ValidationError("clientId must be 1 to 64 letters, digits, '-' or '_'")
 
 
 @dataclass(frozen=True)
@@ -30,6 +38,10 @@ class Photo:
     project_id: str
     filename: str
     location: GeoPoint | None = None
+    client_id: str | None = None
+
+    def __post_init__(self) -> None:
+        validate_client_id(self.client_id)
 
 
 @dataclass(frozen=True)
@@ -37,8 +49,10 @@ class Project:
     id: str
     name: str
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    client_id: str | None = None
 
     def __post_init__(self) -> None:
+        validate_client_id(self.client_id)
         name = self.name.strip()
         if not name:
             raise ValidationError("project name must not be empty")

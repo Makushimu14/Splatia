@@ -19,6 +19,7 @@ class HealthOut(ApiModel):
 
 class ProjectCreate(ApiModel):
     name: str = Field(min_length=1, max_length=120)
+    client_id: str | None = None
 
 
 class ProjectOut(ApiModel):
@@ -27,6 +28,7 @@ class ProjectOut(ApiModel):
     created_at: datetime
     photo_count: int
     model_available: bool
+    client_id: str | None = None
 
     @classmethod
     def build(cls, project: Project, photo_count: int, model_available: bool) -> ProjectOut:
@@ -36,6 +38,7 @@ class ProjectOut(ApiModel):
             created_at=project.created_at,
             photo_count=photo_count,
             model_available=model_available,
+            client_id=project.client_id,
         )
 
 
@@ -54,6 +57,7 @@ class PhotoOut(ApiModel):
     project_id: str
     filename: str
     location: GeoPointOut | None = None
+    client_id: str | None = None
 
     @classmethod
     def build(cls, photo: Photo) -> PhotoOut:
@@ -62,6 +66,7 @@ class PhotoOut(ApiModel):
             project_id=photo.project_id,
             filename=photo.filename,
             location=GeoPointOut.build(photo.location) if photo.location else None,
+            client_id=photo.client_id,
         )
 
 

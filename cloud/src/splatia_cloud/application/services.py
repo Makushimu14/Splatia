@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import re
 import uuid
 from pathlib import Path, PurePath
@@ -12,7 +13,13 @@ from splatia_cloud.application.ports import (
     ReconstructionPipeline,
 )
 from splatia_cloud.domain.errors import ConflictError, NotFoundError, ValidationError
-from splatia_cloud.domain.models import GeoPoint, Job, Photo, Project
+from splatia_cloud.domain.models import (
+    GeoPoint,
+    Job,
+    Photo,
+    Project,
+    validate_client_id,
+)
 
 MIN_PHOTOS_FOR_RECONSTRUCTION = 3
 _ALLOWED_EXTENSIONS = {".jpg", ".jpeg", ".png"}
@@ -43,10 +50,15 @@ class ProjectService:
         self._photos = photos
         self._storage = storage
 
-    def create(self, name: str) -> Project:
-        project = Project(id=_new_id(), name=name)
+    def create(self, name: str, client_id: str | None = None) -> tuple[Project, bool]:
+        """Returns the project and whether it was created (False: already known client_id)."""
+        if client_id is not None:
+            existing = self._projects.find_by_client_id(client_id)
+            if existing is not None:
+                return existing, False
+        project = Project(id=_new_id(), name=name, client_id=client_id)
         self._projects.add(project)
-        return project
+        return project, True
 
     def get(self, project_id: str) -> Project:
         project = self._projects.get(project_id)
@@ -76,21 +88,47 @@ class ProjectService:
             raise NotFoundError("model not generated yet")
         return path
 
+    def photos(self, project_id: str) -> builtins.list[Photo]:
+        self.get(project_id)
+        return self._photos.list_for_project(project_id)
+
+    def photo_file(self, project_id: str, photo_id: str) -> Path:
+        photo = self._photos.get(project_id, photo_id)
+        if photo is None:
+            raise NotFoundError(f"photo {photo_id} not found")
+        path = self._storage.photo_path(project_id, photo.filename)
+        if not path.is_file():
+            raise NotFoundError("photo file is missing on the server")
+        return path
+
     def add_photo(
         self,
         project_id: str,
         filename: str,
         content: bytes,
         location: GeoPoint | None = None,
-    ) -> Photo:
+        client_id: str | None = None,
+    ) -> tuple[Photo, bool]:
+        """Returns the photo and whether it was added (False: already received)."""
         self.get(project_id)
+        validate_client_id(client_id)
+        if client_id is not None:
+            existing = self._photos.find_by_client_id(project_id, client_id)
+            if existing is not None:
+                return existing, False
         if not content:
             raise ValidationError("photo is empty")
         safe_name = sanitize_filename(filename)
-        photo = Photo(id=_new_id(), project_id=project_id, filename=safe_name, location=location)
-        self._storage.save_photo(project_id, safe_name, content)
+        stored = self._storage.save_photo(project_id, safe_name, content)
+        photo = Photo(
+            id=_new_id(),
+            project_id=project_id,
+            filename=stored.name,
+            location=location,
+            client_id=client_id,
+        )
         self._photos.add(photo)
-        return photo
+        return photo, True
 
 
 class ReconstructionService:

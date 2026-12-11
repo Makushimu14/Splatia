@@ -55,7 +55,7 @@ def test_requeue_running_only_touches_running_jobs(tmp_path) -> None:  # type: i
 
 
 def _queue_job(env: Env) -> str:
-    project = env.projects.create("P")
+    project = env.projects.create("P")[0]
     for i in range(3):
         env.projects.add_photo(project.id, f"{i}.jpg", b"x")
     env.reconstruction.request(project.id)
