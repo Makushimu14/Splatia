@@ -10,6 +10,7 @@ Reconstruction 3D par gaussian splatting à partir de photos.
 | [`contracts/`](contracts) | Contrat d'API OpenAPI (source de vérité) | OpenAPI 3.1 |
 
 Les décisions d'architecture sont consignées dans [`docs/adr`](docs/adr).
+Les nouveautés de chaque version sont dans le [journal des versions](CHANGELOG.md).
 
 ## Installer
 Chaque [release](https://github.com/Makushimu14/Splatia/releases) fournit :
