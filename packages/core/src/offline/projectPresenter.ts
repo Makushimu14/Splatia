@@ -9,6 +9,7 @@ import {
   type PhotoFileStore,
   type PickedPhoto,
 } from './model';
+import { splitDuplicates } from './duplicates';
 import type { SyncService } from './syncService';
 
 export type JobApi = Pick<ApiClient, 'startJob' | 'getJob'>;
@@ -28,10 +29,24 @@ function isActive(job: Job | null): boolean {
   return job?.status === 'queued' || job?.status === 'running';
 }
 
+/** Photos being added: `total` is 0 while the phone is still preparing the picked photos. */
+export interface AddProgress {
+  done: number;
+  total: number;
+}
+
+/** What the photo picker hands over (photos it can use, names of those it left out). */
+export interface PickedBatch {
+  photos: PickedPhoto[];
+  skipped: string[];
+}
+
 export interface ProjectState {
   project: LocalProject | null;
   photos: LocalPhoto[];
   busy: boolean;
+  /** Set while photos are being added, for a progress indicator. */
+  adding: AddProgress | null;
   job: Job | null;
   message: string;
   error: string;
@@ -57,7 +72,15 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
     private readonly now: () => string = () => new Date().toISOString(),
     private readonly schedule: Scheduler = timeoutScheduler,
   ) {
-    super({ project: null, photos: [], busy: false, job: null, message: '', error: '' });
+    super({
+      project: null,
+      photos: [],
+      busy: false,
+      adding: null,
+      job: null,
+      message: '',
+      error: '',
+    });
   }
 
   private cancelPoll: (() => void) | null = null;
@@ -71,14 +94,36 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
   }
 
   /**
+   * Opens the picker, then adds what was chosen. The progress shows from the start: phones
+   * convert the photos (HEIF to JPEG) after the picker closes, which can take a while.
+   */
+  async pickAndAdd(pick: () => Promise<PickedBatch>): Promise<void> {
+    if (this.getState().busy) return;
+    this.update({ busy: true, adding: { done: 0, total: 0 }, error: '', message: '' });
+    let batch: PickedBatch;
+    try {
+      batch = await pick();
+    } catch (error) {
+      this.update({ busy: false, adding: null, error: messageOf(error, 'Could not open the photos') });
+      return;
+    }
+    if (batch.photos.length === 0 && batch.skipped.length === 0) {
+      this.update({ busy: false, adding: null });
+      return;
+    }
+    await this.addPhotos(batch.photos, batch.skipped);
+  }
+
+  /**
    * Keeps a copy of each picked photo on the phone and records it as waiting to be sent.
-   * Works without network.
+   * Photos the project already has are left out. Works without network.
    */
   async addPhotos(picked: PickedPhoto[], skipped: string[] = []): Promise<void> {
-    this.update({ busy: true, error: '', message: '' });
+    const { fresh, duplicates } = splitDuplicates(picked, await this.store.listPhotos(this.projectLocalId));
+    this.update({ busy: true, adding: { done: 0, total: fresh.length }, error: '', message: '' });
     let added = 0;
     const failures: string[] = [];
-    for (const photo of picked) {
+    for (const photo of fresh) {
       const localId = this.newId();
       try {
         const localUri = await this.files.importPhoto(photo.file.uri, localId, photo.file.name);
@@ -93,11 +138,13 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
           remoteId: null,
           error: null,
           createdAt: this.now(),
+          sourceKey: photo.sourceKey ?? null,
         });
         added++;
       } catch (error) {
         failures.push(`${photo.file.name} (${messageOf(error, 'copy failed')})`);
       }
+      this.update({ adding: { done: added + failures.length, total: fresh.length } });
     }
     await this.load();
     const problems: string[] = [];
@@ -108,11 +155,28 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
       );
     }
     if (failures.length > 0) problems.push(`Could not keep: ${failures.join(', ')}`);
-    this.update({
-      busy: false,
-      message: added > 0 ? `${plural(added, 'photo')} saved on the phone, ready to send` : '',
-      error: problems.join('\n'),
-    });
+    const notes: string[] = [];
+    if (added > 0) notes.push(`${plural(added, 'photo')} saved on the phone, ready to send`);
+    if (duplicates.length > 0) {
+      notes.push(
+        `${plural(duplicates.length, 'photo')} already in the project, not added again: ` +
+          duplicates.join(', '),
+      );
+    }
+    this.update({ busy: false, adding: null, message: notes.join('\n'), error: problems.join('\n') });
+  }
+
+  /** Removes a photo from the project (on the server too once it has been sent). */
+  async deletePhoto(photoLocalId: string): Promise<void> {
+    if (this.getState().busy) return;
+    this.update({ busy: true, error: '', message: '' });
+    try {
+      await this.sync.deletePhoto(this.projectLocalId, photoLocalId);
+    } catch (error) {
+      this.update({ error: messageOf(error, 'Could not delete the photo') });
+    }
+    await this.load();
+    this.update({ busy: false });
   }
 
   /** Sends every photo still waiting. Failed ones stay in the list and can be retried. */

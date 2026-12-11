@@ -2,6 +2,7 @@ export * from './apiClient';
 export * from './connectionTester';
 export * from './geo';
 export * from './offline/model';
+export * from './offline/duplicates';
 export * from './offline/projectPresenter';
 export * from './offline/projectsPresenter';
 export * from './offline/syncService';

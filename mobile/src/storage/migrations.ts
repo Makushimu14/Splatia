@@ -28,6 +28,8 @@ export const MIGRATIONS: readonly string[] = [
   );
   CREATE INDEX photos_by_project ON photos (project_local_id);
   `,
+  // Recognises a photo picked twice (asset id, or name and size).
+  `ALTER TABLE photos ADD COLUMN source_key TEXT;`,
 ];
 
 /** Brings the database up to date. Each migration runs in its own transaction. */

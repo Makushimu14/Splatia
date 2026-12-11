@@ -153,6 +153,12 @@ class SqlitePhotoRepository:
             ).fetchall()
         return [self._to_photo(row) for row in rows]
 
+    def delete(self, project_id: str, photo_id: str) -> None:
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "DELETE FROM photos WHERE project_id = ? AND id = ?", (project_id, photo_id)
+            )
+
     @staticmethod
     def _to_photo(row: sqlite3.Row) -> Photo:
         location = None

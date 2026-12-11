@@ -1,4 +1,5 @@
 import { vi } from 'vitest';
+import { ApiError } from '../src/apiClient';
 import type { LocalPhoto, LocalProject, LocalStore, PhotoFileStore } from '../src/offline/model';
 import type { SyncApi } from '../src/offline/syncService';
 import type { Photo, Project } from '../src/types';
@@ -27,6 +28,9 @@ export class MemoryStore implements LocalStore {
   }
   async savePhoto(photo: LocalPhoto) {
     this.photos.set(photo.localId, photo);
+  }
+  async deletePhoto(localId: string) {
+    this.photos.delete(localId);
   }
 }
 
@@ -73,6 +77,12 @@ export class FakeServer {
       };
       this.projects.push(project);
       return project;
+    }),
+    deletePhoto: vi.fn(async (projectId: string, photoId: string) => {
+      await this.check();
+      const index = this.photos.findIndex((p) => p.projectId === projectId && p.id === photoId);
+      if (index === -1) throw new ApiError(`photo ${photoId} not found`, 404);
+      this.photos.splice(index, 1);
     }),
     deleteProject: vi.fn(async (id: string) => {
       await this.check();

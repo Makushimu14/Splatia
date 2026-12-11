@@ -1,10 +1,10 @@
 import type { LocalPhoto } from '@splatia/core';
-import type { ImageSourcePropType } from 'react-native';
+import type { ImageSource } from 'expo-image';
 
 /** Where a server photo can be loaded: its small version first, the full photo otherwise. */
 export interface RemotePhotoSources {
-  thumbnail: ImageSourcePropType;
-  full: ImageSourcePropType;
+  thumbnail: ImageSource;
+  full: ImageSource;
 }
 
 export type RemotePhotoSource = (
@@ -21,7 +21,7 @@ export function photoSources(
   photo: Pick<LocalPhoto, 'localUri' | 'remoteId'>,
   remoteProjectId: string | null,
   remote: RemotePhotoSource,
-): ImageSourcePropType[] {
+): ImageSource[] {
   if (photo.localUri !== null) return [{ uri: photo.localUri }];
   if (remoteProjectId === null || photo.remoteId === null) return [];
   const sources = remote(remoteProjectId, photo.remoteId);

@@ -109,6 +109,16 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Photo" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{projectId}/photos/{photoId}:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deletePhoto
+      summary: Retire une photo du projet (fichier et miniature compris)
+      responses:
+        "204": { description: Photo supprimée }
+        "404": { $ref: "#/components/responses/NotFound" }
   /projects/{projectId}/photos/{photoId}/file:
     parameters:
       - { $ref: "#/components/parameters/ProjectId" }

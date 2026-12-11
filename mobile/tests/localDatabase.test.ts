@@ -23,6 +23,7 @@ const photo = (localId: string, projectLocalId: string, extra: Partial<LocalPhot
   remoteId: null,
   error: null,
   createdAt: '2026-12-01T00:00:00Z',
+  sourceKey: null,
   ...extra,
 });
 
@@ -96,6 +97,37 @@ describe('SqliteLocalStore', () => {
 
   it('refuses an unknown status', async () => {
     await expect(store.savePhoto(photo('x', 'a', { status: 'lost' as never }))).rejects.toThrow();
+  });
+
+  it('keeps the library key of a photo, and none for older photos', async () => {
+    await store.saveProject(project('a'));
+    await store.savePhoto(photo('x', 'a', { sourceKey: 'asset:X' }));
+    await store.savePhoto(photo('y', 'a'));
+    const [x, y] = await store.listPhotos('a');
+    expect(x?.sourceKey).toBe('asset:X');
+    expect(y?.sourceKey).toBeNull();
+  });
+
+  it('deletes one photo only, and accepts one already gone', async () => {
+    await store.saveProject(project('a'));
+    await store.savePhoto(photo('x', 'a'));
+    await store.savePhoto(photo('y', 'a'));
+    await store.deletePhoto('x');
+    await store.deletePhoto('x');
+    expect((await store.listPhotos('a')).map((p) => p.localId)).toEqual(['y']);
+  });
+
+  it('adds the library key column to a database made by the first version', async () => {
+    const old = new NodeSqlDatabase();
+    await migrate(old, MIGRATIONS.slice(0, 1));
+    await old.runAsync(
+      `INSERT INTO photos (local_id, project_local_id, file_name, mime_type, status, created_at)
+       VALUES ('p', 'a', 'IMG_1.jpg', 'image/jpeg', 'uploaded', '2026-12-01')`,
+      [],
+    );
+    await migrate(old);
+    const [kept] = await new SqliteLocalStore(old).listPhotos('a');
+    expect(kept).toMatchObject({ fileName: 'IMG_1.jpg', sourceKey: null });
   });
 
   it('deletes a project with its photos only', async () => {

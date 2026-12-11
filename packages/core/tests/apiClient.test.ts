@@ -143,6 +143,16 @@ describe('ApiClient', () => {
     await expect(new ApiClient(settings, fetch).deleteProject('1')).resolves.toBeUndefined();
   });
 
+  it('deletes a photo of a project, with a 404 for one already gone', async () => {
+    const { fetch } = fakeFetch({
+      'DELETE /projects/a%2Fb/photos/x%20y': () => new Response(null, { status: 204 }),
+      'DELETE /projects/a%2Fb/photos/gone': () => json({ detail: 'photo gone not found' }, 404),
+    });
+    const client = new ApiClient(settings, fetch);
+    await expect(client.deletePhoto('a/b', 'x y')).resolves.toBeUndefined();
+    await expect(client.deletePhoto('a/b', 'gone')).rejects.toMatchObject({ status: 404 });
+  });
+
   it('exposes the server error detail and status', async () => {
     const { fetch } = fakeFetch({ 'POST /projects/1/job': () => json({ detail: 'busy' }, 409) });
     await expect(new ApiClient(settings, fetch).startJob('1')).rejects.toMatchObject({

@@ -105,6 +105,15 @@ class ProjectService:
             raise NotFoundError("photo file is missing on the server")
         return path
 
+    def delete_photo(self, project_id: str, photo_id: str) -> None:
+        """Removes a photo from the project; the next generation goes without it."""
+        self.get(project_id)
+        photo = self._photos.get(project_id, photo_id)
+        if photo is None:
+            raise NotFoundError(f"photo {photo_id} not found")
+        self._photos.delete(project_id, photo_id)
+        self._storage.delete_photo(project_id, photo.filename)
+
     def photo_thumbnail(self, project_id: str, photo_id: str) -> Path:
         """A small version of the photo, made on first request then kept on disk."""
         source = self.photo_file(project_id, photo_id)

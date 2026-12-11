@@ -6,6 +6,9 @@ export interface PickerAsset {
   fileName?: string | null;
   mimeType?: string | null;
   exif?: Record<string, unknown> | null;
+  /** The photo library's id for this photo (iOS and Android); may be missing. */
+  assetId?: string | null;
+  fileSize?: number | null;
 }
 
 export type ImageFormat = 'jpeg' | 'png';
@@ -47,6 +50,19 @@ export function uploadFileName(asset: PickerAsset, format: ImageFormat, index: n
   return `${base}${EXTENSION_BY_FORMAT[format]}`;
 }
 
+/**
+ * Recognises the same library photo when it is picked again: the library's id when the
+ * system gives it, otherwise the original name and size together. Null when neither is known.
+ */
+export function sourceKeyOf(asset: PickerAsset): string | null {
+  if (asset.assetId) return `asset:${asset.assetId}`;
+  const name = (asset.fileName ?? '').trim();
+  if (name !== '' && typeof asset.fileSize === 'number' && asset.fileSize > 0) {
+    return `file:${name}|${asset.fileSize}`;
+  }
+  return null;
+}
+
 /** Maps a picked asset to an uploadable photo, or null when its format is unsupported. */
 export function toPickedPhoto(asset: PickerAsset, index: number): PickedPhoto | null {
   const format = detectFormat(asset);
@@ -58,6 +74,7 @@ export function toPickedPhoto(asset: PickerAsset, index: number): PickedPhoto | 
       type: MIME_BY_FORMAT[format],
     },
     location: extractGeoPoint(asset.exif),
+    sourceKey: sourceKeyOf(asset),
   };
 }
 

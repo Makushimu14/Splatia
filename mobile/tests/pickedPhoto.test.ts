@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   detectFormat,
+  sourceKeyOf,
   toPickedPhoto,
   toPickResult,
   uploadFileName,
@@ -85,5 +86,30 @@ describe('toPickResult', () => {
     ]);
     expect(result.photos.map((p) => p.file.name)).toEqual(['ok.jpg']);
     expect(result.skipped).toEqual(['IMG_9.HEIC', 'photo 3']);
+  });
+});
+
+describe('sourceKeyOf', () => {
+  it('uses the library id when there is one', () => {
+    expect(sourceKeyOf({ uri: 'u', assetId: 'ABC-1/L0/001', fileName: 'a.jpg', fileSize: 10 })).toBe(
+      'asset:ABC-1/L0/001',
+    );
+  });
+
+  it('falls back on the original name and size', () => {
+    expect(sourceKeyOf({ uri: 'u', fileName: ' IMG_1.HEIC ', fileSize: 2048 })).toBe('file:IMG_1.HEIC|2048');
+  });
+
+  it('is unknown without an id, or without both a name and a size', () => {
+    expect(sourceKeyOf({ uri: 'u' })).toBeNull();
+    expect(sourceKeyOf({ uri: 'u', fileName: 'a.jpg' })).toBeNull();
+    expect(sourceKeyOf({ uri: 'u', fileSize: 12 })).toBeNull();
+    expect(sourceKeyOf({ uri: 'u', assetId: '', fileName: 'a.jpg', fileSize: 0 })).toBeNull();
+  });
+
+  it('travels with the picked photo', () => {
+    expect(toPickedPhoto({ uri: 'u', fileName: 'a.jpg', mimeType: 'image/jpeg', assetId: 'X' }, 0)?.sourceKey).toBe(
+      'asset:X',
+    );
   });
 });

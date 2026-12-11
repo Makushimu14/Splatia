@@ -191,3 +191,48 @@ describe('SyncService.deleteProject', () => {
     expect(await store.getProject('a')).not.toBeNull();
   });
 });
+
+describe('SyncService.deletePhoto', () => {
+  it('deletes a photo already sent on the server, then on the phone', async () => {
+    await store.saveProject(project('a'));
+    await addPhoto('x');
+    await addPhoto('y');
+    await sync.uploadPending('a');
+    await sync.deletePhoto('a', 'x');
+    expect(server.photos.map((p) => p.clientId)).toEqual(['y']);
+    expect((await store.listPhotos('a')).map((p) => p.localId)).toEqual(['y']);
+  });
+
+  it('deletes a photo still waiting without the server, with its copy', async () => {
+    sync = new SyncService(store, files, () => null);
+    await store.saveProject(project('a'));
+    const p = await addPhoto('x');
+    await sync.deletePhoto('a', 'x');
+    expect(await store.listPhotos('a')).toEqual([]);
+    expect(files.files.has(p.localUri!)).toBe(false);
+  });
+
+  it('keeps a sent photo on the phone when the server cannot be reached', async () => {
+    await store.saveProject(project('a'));
+    await addPhoto('x');
+    await sync.uploadPending('a');
+    server.offline = true;
+    await expect(sync.deletePhoto('a', 'x')).rejects.toThrow('Cannot reach the server');
+    expect(await store.listPhotos('a')).toHaveLength(1);
+  });
+
+  it('finishes the deletion when the server no longer has the photo', async () => {
+    await store.saveProject(project('a'));
+    await addPhoto('x');
+    await sync.uploadPending('a');
+    server.photos.length = 0; // deleted from another phone
+    await sync.deletePhoto('a', 'x');
+    expect(await store.listPhotos('a')).toEqual([]);
+  });
+
+  it('does nothing for an unknown photo', async () => {
+    await store.saveProject(project('a'));
+    await sync.deletePhoto('a', 'nope');
+    expect(server.api.deletePhoto).not.toHaveBeenCalled();
+  });
+});
