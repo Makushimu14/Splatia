@@ -25,3 +25,33 @@ py -3.12 -m venv .venv
 pip install -e ".[dev]"
 pytest
 ```
+
+### Lancer le serveur
+```powershell
+cd cloud
+$env:SPLATIA_API_TOKEN = "<un secret de votre choix>"
+.venv\Scripts\python -m uvicorn splatia_cloud.main:app --app-dir src --host 0.0.0.0 --port 8000
+```
+Sans autre réglage, chaque génération produit une **pièce de démonstration**
+(utile pour tester les applications sans carte graphique).
+
+### Vraie reconstruction (COLMAP + gaussian splatting)
+Nécessite une carte NVIDIA, COLMAP (version CUDA) et le code
+[graphdeco-inria/gaussian-splatting](https://github.com/graphdeco-inria/gaussian-splatting)
+installé dans son propre environnement Python. Avant de lancer le serveur :
+
+| Variable | Rôle | Exemple |
+|---|---|---|
+| `SPLATIA_PIPELINE` | `demo` (par défaut) ou `gaussian-splatting` | `gaussian-splatting` |
+| `SPLATIA_COLMAP` | Programme COLMAP | `D:\outils\colmap\COLMAP.bat` |
+| `SPLATIA_GS_REPO` | Dossier du code de l'Inria (contient `train.py`) | `D:\outils\gaussian-splatting` |
+| `SPLATIA_GS_PYTHON` | Python de l'environnement où ce code est installé | `C:\...\envs\splatia-gs\python.exe` |
+| `SPLATIA_GS_ITERATIONS` | Itérations d'entraînement (30 000 par défaut) | `7000` |
+
+Le serveur refuse de démarrer si un chemin est faux, en disant lequel. Les
+fichiers de travail et les journaux (`colmap.log`, `training.log`) sont dans
+`data/projects/<projet>/work`.
+
+Prévoir au moins 20 à 30 photos qui se recouvrent largement. Ordre de grandeur
+sur une RTX 3080 portable : 40 photos et 3 000 itérations en moins de 2 minutes ;
+7 000 itérations donnent déjà un bon modèle, 30 000 le meilleur.

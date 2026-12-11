@@ -9,7 +9,17 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from splatia_cloud.adapters.reconstruction.commands import CommandRunner
-from splatia_cloud.adapters.reconstruction.image_size import read_image_size
+from splatia_cloud.adapters.reconstruction.image_size import (
+    read_exif_orientation,
+    read_image_size,
+)
+from splatia_cloud.adapters.reconstruction.upright import (
+    TARGET_UP,
+    read_camera_rotations,
+    rotation_between,
+    scene_up,
+    similarity_file_text,
+)
 from splatia_cloud.domain.models import Photo
 
 MIN_PLACED_PHOTOS = 3
@@ -81,6 +91,7 @@ class ColmapPreparer:
                 f"COLMAP could only place {placed} of {len(photos)} photos: take more photos "
                 "with plenty of overlap (each part of the scene seen from several angles)."
             )
+        model = self._stand_upright(model, images, distorted / "upright", log)
         self._step(
             "undistort",
             log,
@@ -112,7 +123,7 @@ class ColmapPreparer:
 
     def _step(
         self,
-        name: str,
+        name: str | None,
         log: Path,
         on_progress: Callable[[float], None],
         command: str,
@@ -123,7 +134,29 @@ class ColmapPreparer:
             raise ReconstructionError(
                 f"COLMAP {command} failed (exit code {code}); details in {log}"
             )
-        on_progress(_PROGRESS[name])
+        if name is not None:
+            on_progress(_PROGRESS[name])
+
+    def _stand_upright(self, model: Path, images: Path, output: Path, log: Path) -> Path:
+        """The model turned so that the scene's real up is COLMAP's up; as is if unknown."""
+        rotations = read_camera_rotations(model / "images.bin")
+        orientations = {name: read_exif_orientation(images / name) for name in rotations}
+        up = scene_up(rotations, orientations)
+        if up is None or sum(a * b for a, b in zip(up, TARGET_UP, strict=True)) > 0.9998:
+            return model  # photos disagree, or already upright (within about 1 degree)
+        output.mkdir(parents=True)
+        transform = output / "upright.txt"
+        transform.write_text(similarity_file_text(rotation_between(up, TARGET_UP)))
+        self._step(
+            None,
+            log,
+            lambda _p: None,
+            "model_transformer",
+            "--input_path", model,
+            "--output_path", output,
+            "--transform_path", transform,
+        )  # fmt: skip
+        return output
 
     @staticmethod
     def _largest_model(sparse: Path) -> tuple[Path, int]:
