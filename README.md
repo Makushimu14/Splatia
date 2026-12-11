@@ -11,6 +11,19 @@ Reconstruction 3D par gaussian splatting à partir de photos.
 
 Les décisions d'architecture sont consignées dans [`docs/adr`](docs/adr).
 
+## Installer
+Chaque [release](https://github.com/Makushimu14/Splatia/releases) fournit :
+- **Splatia Studio** pour Windows : `Splatia-Studio-Setup-<version>.exe`. Le programme
+  n'est pas signé : Windows SmartScreen demande « Informations complémentaires »
+  puis « Exécuter quand même ».
+- **Splatia** pour Android : `Splatia-<version>.apk`, à installer en autorisant les
+  sources inconnues. Sur iPhone, l'application s'ouvre avec Expo Go (`npx expo start`
+  dans `mobile`).
+- **Le serveur** se lance depuis les sources : voir « Lancer le serveur » plus bas.
+
+Pour refaire l'installeur du studio : `npm run dist -w @splatia/studio` (résultat dans
+`studio\dist`). Les icônes se redessinent avec `tools\make_icons.py`.
+
 ## Principes
 - Coût de développement nul : outils et services gratuits uniquement.
 - Le GPS des photos est un **indice optionnel**, jamais obligatoire.
@@ -29,11 +42,17 @@ pytest
 ### Lancer le serveur
 ```powershell
 cd cloud
-$env:SPLATIA_API_TOKEN = "<un secret de votre choix>"
-.venv\Scripts\python -m uvicorn splatia_cloud.main:app --app-dir src --host 0.0.0.0 --port 8000
+.\start-server.ps1
 ```
-Sans autre réglage, chaque génération produit une **pièce de démonstration**
-(utile pour tester les applications sans carte graphique).
+Au premier lancement, le script crée `cloud\.env` à partir de
+[`.env.example`](cloud/.env.example) avec un **jeton d'accès généré**, installe le
+serveur (Python 3.12 requis), puis affiche l'adresse à saisir dans le téléphone et le
+studio (`http://<adresse du PC>:8000`). Windows demande alors d'autoriser le serveur
+sur le réseau privé : acceptez, sinon le téléphone ne le joindra pas.
+
+Les réglages se changent dans `cloud\.env`. Avec `SPLATIA_PIPELINE=demo` (par défaut),
+chaque génération produit une **pièce de démonstration** (utile pour tester les
+applications sans carte graphique).
 
 ### Vraie reconstruction (COLMAP + gaussian splatting)
 Nécessite une carte NVIDIA, COLMAP (version CUDA) et le code
