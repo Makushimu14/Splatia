@@ -1,9 +1,10 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain } from 'electron';
+import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
 import { LocalSettingsGateway, type ServerSettings, type SettingsGateway } from '@splatia/core';
 import { toIpcResult } from '../shared/ipcResult';
 import { MODELS_CHANNELS } from '../shared/modelsGateway';
 import { SETTINGS_CHANNELS } from '../shared/settingsGateway';
+import { EncryptedKeyValueStorage } from './encryptedStorage';
 import { FileKeyValueStorage } from './fileStorage';
 import { ServerModelGateway } from './serverModelGateway';
 
@@ -41,7 +42,11 @@ function createWindow(): void {
 }
 
 app.whenReady().then(() => {
-  const storage = new FileKeyValueStorage(join(app.getPath('userData'), 'settings.json'));
+  // The access token is encrypted with the user's Windows session (safeStorage).
+  const storage = new EncryptedKeyValueStorage(
+    new FileKeyValueStorage(join(app.getPath('userData'), 'settings.json')),
+    safeStorage,
+  );
   registerIpc(new LocalSettingsGateway(storage));
   createWindow();
 });
