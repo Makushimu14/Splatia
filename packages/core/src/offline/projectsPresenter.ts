@@ -1,6 +1,7 @@
 import { StatefulPresenter } from '../presenter';
 import { createLocalId, type LocalProject, type LocalStore } from './model';
 import type { SyncService } from './syncService';
+import { coreText } from '../i18n/coreText';
 
 export interface ProjectSummary {
   project: LocalProject;
@@ -48,7 +49,7 @@ export class ProjectsPresenter extends StatefulPresenter<ProjectsState> {
       summaries.sort((a, b) => b.project.createdAt.localeCompare(a.project.createdAt));
       this.update({ projects: summaries, loading: false });
     } catch (error) {
-      this.update({ loading: false, error: messageOf(error, 'Could not read the projects') });
+      this.update({ loading: false, error: messageOf(error, coreText().couldNotReadProjects) });
     }
   }
 
@@ -56,7 +57,7 @@ export class ProjectsPresenter extends StatefulPresenter<ProjectsState> {
   async create(name: string): Promise<LocalProject | null> {
     const trimmed = name.trim();
     if (trimmed === '') {
-      this.update({ error: 'Project name is required' });
+      this.update({ error: coreText().projectNameRequired });
       return null;
     }
     const project: LocalProject = {
@@ -77,7 +78,7 @@ export class ProjectsPresenter extends StatefulPresenter<ProjectsState> {
     try {
       await this.sync.pullFromServer();
     } catch (error) {
-      this.update({ error: messageOf(error, 'Could not reach the server') });
+      this.update({ error: messageOf(error, coreText().cannotReachServer()) });
     }
     this.update({ syncing: false });
     await this.load();
@@ -88,7 +89,7 @@ export class ProjectsPresenter extends StatefulPresenter<ProjectsState> {
       await this.sync.deleteProject(projectLocalId);
       this.update({ error: '' });
     } catch (error) {
-      this.update({ error: messageOf(error, 'Could not delete the project') });
+      this.update({ error: messageOf(error, coreText().couldNotDeleteProject) });
     }
     await this.load();
   }

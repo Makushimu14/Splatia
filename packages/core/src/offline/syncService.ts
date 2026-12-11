@@ -1,6 +1,7 @@
 import { ApiError, type ApiClient } from '../apiClient';
 import type { Photo, Project } from '../types';
 import type { LocalPhoto, LocalProject, LocalStore, PhotoFileStore } from './model';
+import { coreText } from '../i18n/coreText';
 
 export type SyncApi = Pick<
   ApiClient,
@@ -52,7 +53,7 @@ export class SyncService {
     onProgress: () => void = () => undefined,
   ): Promise<UploadSummary> {
     const project = await this.store.getProject(projectLocalId);
-    if (project === null) throw new ApiError('Project not found on this phone');
+    if (project === null) throw new ApiError(coreText().projectNotOnPhone);
     const api = this.requireApi();
     const remoteProjectId = await this.ensureRemoteProject(project);
 
@@ -121,7 +122,7 @@ export class SyncService {
       await this.store.savePhoto({
         ...photo,
         status: 'failed',
-        error: 'The copy of this photo is missing on the phone',
+        error: coreText().photoCopyMissing,
       });
       return false;
     }
@@ -143,7 +144,7 @@ export class SyncService {
       await this.files.remove(photo.localUri).catch(() => undefined);
       return true;
     } catch (error) {
-      await this.store.savePhoto({ ...photo, status: 'failed', error: messageOf(error, 'Upload failed') });
+      await this.store.savePhoto({ ...photo, status: 'failed', error: messageOf(error, coreText().uploadFailed) });
       return false;
     }
   }
@@ -197,7 +198,7 @@ export class SyncService {
   private requireApi(): SyncApi {
     const api = this.api();
     if (api === null) {
-      throw new ApiError('Set the server address and access token in Settings first');
+      throw new ApiError(coreText().settingsFirst);
     }
     return api;
   }

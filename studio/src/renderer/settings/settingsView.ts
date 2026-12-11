@@ -1,19 +1,21 @@
 import type { SettingsPresenter, SettingsState } from '@splatia/core';
+import { studioText } from '../studioText';
 
 /** Thin DOM binding: no logic, everything is delegated to the presenter. */
 export function mountSettingsView(root: HTMLElement, presenter: SettingsPresenter): void {
+  const text = studioText();
   root.innerHTML = `
     <form id="settings-form" class="card">
-      <h1>Server settings</h1>
-      <label>Server address
+      <h1>${text.serverSettings}</h1>
+      <label>${text.serverAddress}
         <input id="server-url" type="url" placeholder="http://localhost:8000" autocomplete="off" />
       </label>
-      <label>Access token
+      <label>${text.accessToken}
         <input id="api-token" type="password" autocomplete="off" />
       </label>
       <div class="actions">
-        <button type="button" id="test-btn">Test connection</button>
-        <button type="submit" id="save-btn">Save</button>
+        <button type="button" id="test-btn">${text.testConnection}</button>
+        <button type="submit" id="save-btn">${text.save}</button>
       </div>
       <p id="status" role="status"></p>
     </form>`;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { LocalProject, ProjectSummary, ProjectsPresenter } from '@splatia/core';
+import { coreText, type LocalProject, type ProjectSummary, type ProjectsPresenter } from '@splatia/core';
+import { mobileText } from '../../i18n/mobileText';
 import { Button, colors } from '../../ui/components';
 import { usePresenter } from '../usePresenter';
 
@@ -10,14 +11,16 @@ interface Props {
 }
 
 function describe({ project, photoCount, waitingCount }: ProjectSummary): string {
-  const photos = `${photoCount} photo${photoCount === 1 ? '' : 's'}`;
-  if (waitingCount > 0) return `${photos} · ${waitingCount} to send`;
-  return project.remoteId === null ? `${photos} · only on this phone` : `${photos} · all sent`;
+  const text = mobileText();
+  const photos = coreText().photos(photoCount);
+  if (waitingCount > 0) return `${photos} · ${text.waitingToSend(waitingCount)}`;
+  return `${photos} · ${project.remoteId === null ? text.onlyOnThisPhone : text.allSent}`;
 }
 
 export function ProjectsScreen({ presenter, onOpen }: Props) {
   const state = usePresenter(presenter);
   const [name, setName] = useState('');
+  const text = mobileText();
 
   useEffect(() => {
     void presenter.load();
@@ -33,29 +36,29 @@ export function ProjectsScreen({ presenter, onOpen }: Props) {
   }
 
   function confirmDelete(project: LocalProject) {
-    const where = project.remoteId === null ? 'from this phone' : 'from this phone and the server';
-    Alert.alert(`Delete "${project.name}"?`, `Its photos will be deleted ${where}. This cannot be undone.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void presenter.remove(project.localId) },
+    const text = mobileText();
+    Alert.alert(text.deleteProjectTitle(project.name), text.deleteProjectBody(project.remoteId !== null), [
+      { text: text.cancel, style: 'cancel' },
+      { text: text.delete, style: 'destructive', onPress: () => void presenter.remove(project.localId) },
     ]);
   }
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Projects</Text>
+      <Text style={styles.title}>{text.projectsTitle}</Text>
 
       <View style={styles.row}>
         <TextInput
           style={styles.input}
           value={name}
           onChangeText={setName}
-          placeholder="New project name"
+          placeholder={text.newProjectName}
           placeholderTextColor="#888888"
           returnKeyType="done"
           onSubmitEditing={() => void createProject()}
-          accessibilityLabel="New project name"
+          accessibilityLabel={text.newProjectName}
         />
-        <Button label="Create" onPress={() => void createProject()} />
+        <Button label={text.create} onPress={() => void createProject()} />
       </View>
 
       {state.error !== '' && <Text style={styles.error}>{state.error}</Text>}
@@ -68,7 +71,7 @@ export function ProjectsScreen({ presenter, onOpen }: Props) {
         onRefresh={() => void presenter.refreshFromServer()}
         ListEmptyComponent={
           <Text style={styles.empty}>
-            {state.loading ? 'Loading…' : 'No project yet. Pull down to get the server’s projects.'}
+            {state.loading ? text.loading : text.noProjectYet}
           </Text>
         }
         renderItem={({ item }) => (
@@ -77,7 +80,7 @@ export function ProjectsScreen({ presenter, onOpen }: Props) {
             onPress={() => onOpen(item.project)}
             onLongPress={() => confirmDelete(item.project)}
             accessibilityRole="button"
-            accessibilityHint="Long press to delete"
+            accessibilityHint={text.longPressToDelete}
           >
             <Text style={styles.itemName}>{item.project.name}</Text>
             <Text style={[styles.itemMeta, item.waitingCount > 0 && styles.waiting]}>{describe(item)}</Text>

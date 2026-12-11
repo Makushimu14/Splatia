@@ -2,6 +2,7 @@ import { JOB_POLL_MS, type Scheduler } from '../offline/projectPresenter';
 import { StatefulPresenter } from '../presenter';
 import type { Job, Project } from '../types';
 import { isPointCloudOnly, plyVertexCount } from './plyInfo';
+import { coreText } from '../i18n/coreText';
 
 /** What the studio needs from the server (through the desktop app's main process). */
 export interface ModelGateway {
@@ -42,22 +43,21 @@ function isActive(job: Job | undefined): boolean {
   return job?.status === 'queued' || job?.status === 'running';
 }
 
-const QUALITY_NAME = { fast: 'quick preview', final: 'best quality' } as const;
-
 /**
  * One line about a project's latest generation for the project list, or null when there is
  * nothing to say (finished, or never generated).
  */
 export function generationSummary(job: Job | undefined): string | null {
   if (job === undefined) return null;
-  const quality = QUALITY_NAME[job.quality ?? 'final'];
+  const text = coreText();
+  const quality = text.quality[job.quality ?? 'final'];
   switch (job.status) {
     case 'queued':
-      return `Generation waiting to start (${quality})`;
+      return text.generationWaiting(quality);
     case 'running':
-      return `Generating (${quality})… ${Math.round(job.progress * 100)}%`;
+      return text.generating(quality, Math.round(job.progress * 100));
     case 'failed':
-      return `Last generation failed${job.error ? `: ${job.error}` : ''}`;
+      return text.generationFailed(job.error);
     default:
       return null;
   }
@@ -88,7 +88,7 @@ export class ModelsPresenter extends StatefulPresenter<ModelsState> {
       const jobs = await this.fetchJobs(projects.map((p) => p.id));
       this.update({ projects, jobs, loading: false });
     } catch (error) {
-      this.update({ loading: false, error: messageOf(error, 'Could not load the projects') });
+      this.update({ loading: false, error: messageOf(error, coreText().couldNotLoadProjects) });
       return;
     }
     this.followRunning();
@@ -140,7 +140,7 @@ export class ModelsPresenter extends StatefulPresenter<ModelsState> {
   /** Downloads and checks the model; null (with a message) when there is nothing to show. */
   async open(project: Project): Promise<OpenedModel | null> {
     if (!project.modelAvailable) {
-      this.update({ error: `"${project.name}" has no 3D model yet: generate it from the phone first.` });
+      this.update({ error: coreText().noModelYet(project.name) });
       return null;
     }
     if (this.getState().openingId !== null) return null;
@@ -148,11 +148,11 @@ export class ModelsPresenter extends StatefulPresenter<ModelsState> {
     try {
       const bytes = await this.gateway.downloadModel(project.id);
       return this.check(project.name, bytes, {
-        notPly: `The model of "${project.name}" is not a PLY file.`,
-        empty: `The model of "${project.name}" is empty (made by an older test server): generate it again.`,
+        notPly: coreText().modelNotPly(project.name),
+        empty: coreText().modelEmpty(project.name),
       });
     } catch (error) {
-      this.update({ error: messageOf(error, 'Could not download the model') });
+      this.update({ error: messageOf(error, coreText().couldNotDownloadModel) });
       return null;
     } finally {
       this.update({ openingId: null });
@@ -166,17 +166,17 @@ export class ModelsPresenter extends StatefulPresenter<ModelsState> {
   async openFile(fileName: string, read: () => Promise<ArrayBuffer>): Promise<OpenedModel | null> {
     if (this.getState().openingId !== null) return null;
     if (!/\.ply$/i.test(fileName)) {
-      this.update({ error: `"${fileName}" is not a .ply file.` });
+      this.update({ error: coreText().notPlyFileName(fileName) });
       return null;
     }
     this.update({ openingId: LOCAL_FILE, error: '' });
     try {
       return this.check(fileName, await read(), {
-        notPly: `"${fileName}" is not a valid PLY file.`,
-        empty: `"${fileName}" contains no splats.`,
+        notPly: coreText().invalidPlyFile(fileName),
+        empty: coreText().noSplats(fileName),
       });
     } catch (error) {
-      this.update({ error: messageOf(error, `Could not read "${fileName}"`) });
+      this.update({ error: messageOf(error, coreText().couldNotReadFile(fileName)) });
       return null;
     } finally {
       this.update({ openingId: null });

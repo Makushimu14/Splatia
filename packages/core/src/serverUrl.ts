@@ -1,3 +1,5 @@
+import { coreText } from './i18n/coreText';
+
 export class InvalidServerUrlError extends Error {
   constructor(message: string) {
     super(message);
@@ -12,18 +14,18 @@ export class InvalidServerUrlError extends Error {
 export function normalizeServerUrl(input: string): string {
   const trimmed = input.trim();
   if (trimmed === '') {
-    throw new InvalidServerUrlError('Server address is empty');
+    throw new InvalidServerUrlError(coreText().addressEmpty);
   }
 
   let url: URL;
   try {
     url = new URL(trimmed);
   } catch {
-    throw new InvalidServerUrlError(`Invalid server address: ${trimmed}`);
+    throw new InvalidServerUrlError(coreText().invalidServerAddress(trimmed));
   }
 
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new InvalidServerUrlError('Server address must start with http:// or https://');
+    throw new InvalidServerUrlError(coreText().addressScheme);
   }
 
   const path = url.pathname.replace(/\/+$/, '');

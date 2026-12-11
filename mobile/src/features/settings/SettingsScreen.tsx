@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { SettingsPresenter, SettingsStatus } from '@splatia/core';
+import { mobileText } from '../../i18n/mobileText';
 import { usePresenter } from '../usePresenter';
 
 const STATUS_COLORS: Record<SettingsStatus, string> = {
@@ -26,6 +27,7 @@ interface Props {
 
 export function SettingsScreen({ presenter }: Props) {
   const state = usePresenter(presenter);
+  const text = mobileText();
 
   useEffect(() => {
     void presenter.init();
@@ -41,9 +43,9 @@ export function SettingsScreen({ presenter }: Props) {
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="interactive"
     >
-      <Text style={styles.title}>Server settings</Text>
+      <Text style={styles.title}>{text.serverSettings}</Text>
 
-      <Text style={styles.label}>Server address</Text>
+      <Text style={styles.label}>{text.serverAddress}</Text>
       <TextInput
         style={styles.input}
         value={state.serverUrl}
@@ -55,10 +57,10 @@ export function SettingsScreen({ presenter }: Props) {
         keyboardType="url"
         returnKeyType="done"
         onSubmitEditing={Keyboard.dismiss}
-        accessibilityLabel="Server address"
+        accessibilityLabel={text.serverAddress}
       />
 
-      <Text style={styles.label}>Access token</Text>
+      <Text style={styles.label}>{text.accessToken}</Text>
       <TextInput
         style={styles.input}
         value={state.apiToken}
@@ -68,7 +70,7 @@ export function SettingsScreen({ presenter }: Props) {
         autoCorrect={false}
         returnKeyType="done"
         onSubmitEditing={Keyboard.dismiss}
-        accessibilityLabel="Access token"
+        accessibilityLabel={text.accessToken}
       />
 
       <View style={styles.actions}>
@@ -78,14 +80,14 @@ export function SettingsScreen({ presenter }: Props) {
           onPress={() => void presenter.testConnection()}
           accessibilityRole="button"
         >
-          <Text style={styles.buttonText}>Test connection</Text>
+          <Text style={styles.buttonText}>{text.testConnection}</Text>
         </Pressable>
         <Pressable
           style={styles.button}
           onPress={() => void presenter.save()}
           accessibilityRole="button"
         >
-          <Text style={styles.buttonText}>Save</Text>
+          <Text style={styles.buttonText}>{text.save}</Text>
         </Pressable>
       </View>
 

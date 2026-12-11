@@ -1,4 +1,5 @@
 import type { GeoPoint, Health, Job, Photo, PhotoFile, Project, Quality, ServerSettings } from './types';
+import { coreText } from './i18n/coreText';
 
 interface RequestOptions {
   json?: unknown;
@@ -171,8 +172,7 @@ export class ApiClient {
     } catch (cause) {
       // Keep the underlying reason (e.g. "Network request failed"): it tells a refused
       // connection apart from a body the runtime could not send.
-      const reason = cause instanceof Error && cause.message ? `: ${cause.message}` : '';
-      throw new ApiError(`Cannot reach the server${reason}`);
+      throw new ApiError(coreText().cannotReachServer(cause instanceof Error ? cause.message : ''));
     }
 
     if (!response.ok) {
@@ -202,6 +202,6 @@ export class ApiClient {
     } catch {
       // body is not JSON: fall through
     }
-    return `Request failed (${response.status})`;
+    return coreText().requestFailed(response.status);
   }
 }

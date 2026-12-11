@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { AddProgress, LocalPhoto, PhotoSyncStatus, ProjectPresenter } from '@splatia/core';
+import type { AddProgress, LocalPhoto, ProjectPresenter } from '@splatia/core';
+import { mobileText } from '../../i18n/mobileText';
 import type { PhotoPicker } from '../../media/photoPicker';
 import { Button, colors } from '../../ui/components';
 import { usePresenter } from '../usePresenter';
@@ -15,20 +16,16 @@ interface Props {
   onBack: () => void;
 }
 
-const STATUS_LABEL: Record<PhotoSyncStatus, string> = {
-  pending: 'waiting to be sent',
-  uploaded: 'on the server',
-  failed: 'not sent',
-};
-
 export type { RemotePhotoSource };
 
 function addingLabel({ done, total }: AddProgress): string {
-  return total === 0 ? 'Preparing the photos…' : `Adding photos… ${done} / ${total}`;
+  const text = mobileText();
+  return total === 0 ? text.preparingPhotos : text.addingPhotos(done, total);
 }
 
 export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props) {
   const state = usePresenter(presenter);
+  const text = mobileText();
 
   useEffect(() => {
     // Shows what the server already has; offline, the phone's own list is enough.
@@ -43,20 +40,19 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
   const remoteProjectId = state.project?.remoteId ?? null;
 
   function confirmDelete(photo: LocalPhoto) {
-    const where = photo.status === 'uploaded' ? 'from this phone and the server' : 'from this phone';
-    Alert.alert(`Delete ${photo.fileName}?`, `The photo will be removed ${where}.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: () => void presenter.deletePhoto(photo.localId) },
+    Alert.alert(text.deletePhotoTitle(photo.fileName), text.deletePhotoBody(photo.status === 'uploaded'), [
+      { text: text.cancel, style: 'cancel' },
+      { text: text.delete, style: 'destructive', onPress: () => void presenter.deletePhoto(photo.localId) },
     ]);
   }
 
   return (
     <ScrollView contentContainerStyle={styles.container}>
-      <Button label="‹ Projects" onPress={onBack} secondary />
+      <Button label={text.backToProjects} onPress={onBack} secondary />
       <Text style={styles.title}>{state.project?.name ?? ''}</Text>
 
       <Button
-        label="Add photos"
+        label={text.addPhotos}
         onPress={() => void presenter.pickAndAdd(() => picker.pick())}
         disabled={state.busy}
       />
@@ -66,14 +62,11 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
           <Text style={styles.addingText}>{addingLabel(state.adding)}</Text>
         </View>
       )}
-      <Text style={styles.muted}>
-        Photos are kept on the phone until they are sent: no network needed here. Long press a
-        photo to delete it.
-      </Text>
+      <Text style={styles.muted}>{text.photosHelp}</Text>
 
       {state.photos.length > 0 && (
         <Text style={styles.muted}>
-          {state.photos.length} photo{state.photos.length === 1 ? '' : 's'} · {gpsCount} with GPS (optional)
+          {text.photoCount(state.photos.length, gpsCount)}
         </Text>
       )}
 
@@ -84,7 +77,7 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
             style={styles.item}
             onLongPress={() => confirmDelete(photo)}
             disabled={state.busy}
-            accessibilityHint="Long press to delete"
+            accessibilityHint={text.longPressToDelete}
           >
             <FallbackImage
               // A new key restarts the attempts when the photo's sources change (sent, settings).
@@ -98,7 +91,7 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
                 {photo.fileName}
               </Text>
               <Text style={[styles.itemStatus, photo.status === 'failed' && styles.error]}>
-                {STATUS_LABEL[photo.status]}
+                {text.photoStatus[photo.status]}
                 {photo.status === 'failed' && photo.error ? ` — ${photo.error}` : ''}
               </Text>
             </View>
@@ -107,25 +100,22 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
       })}
 
       <Button
-        label={toSend > 0 ? `Send ${toSend} photo${toSend === 1 ? '' : 's'}` : 'Everything is sent'}
+        label={toSend > 0 ? text.sendPhotos(toSend) : text.everythingSent}
         onPress={() => void presenter.sendWaiting()}
         disabled={state.busy || toSend === 0}
       />
-      <Button label="Check the server" onPress={() => void presenter.refreshFromServer()} secondary />
+      <Button label={text.checkServer} onPress={() => void presenter.refreshFromServer()} secondary />
 
       {state.message !== '' && <Text style={styles.success}>{state.message}</Text>}
       {state.error !== '' && <Text style={styles.error}>{state.error}</Text>}
 
       <View style={styles.separator} />
 
-      <Text style={styles.sectionTitle}>3D model</Text>
-      <Text style={styles.muted}>
-        Quick preview: a few minutes, to check the photos are enough. Best quality: several
-        times longer, for the final model.
-      </Text>
-      <Button label="Quick preview" onPress={() => void presenter.startJob('fast')} />
-      <Button label="Best quality" onPress={() => void presenter.startJob('final')} />
-      <Button label="Refresh status" onPress={() => void presenter.refreshJob()} secondary />
+      <Text style={styles.sectionTitle}>{text.modelTitle}</Text>
+      <Text style={styles.muted}>{text.qualityHelp}</Text>
+      <Button label={text.quickPreview} onPress={() => void presenter.startJob('fast')} />
+      <Button label={text.bestQuality} onPress={() => void presenter.startJob('final')} />
+      <Button label={text.refreshStatus} onPress={() => void presenter.refreshJob()} secondary />
 
       {state.job && (
         <Text style={styles.jobText}>{jobLabel(state.job)}</Text>
