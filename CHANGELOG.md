@@ -12,7 +12,7 @@ en 3D sur son propre PC et s'y promener dans le studio.
 - Choix de la qualité à chaque génération : aperçu rapide ou meilleure qualité.
 - Suivi de la génération en cours.
 - Thèmes clair et sombre, en français et en anglais selon la langue du téléphone.
-- APK Android (`Splatia-1.0.0.apk`, téléphones ARM 64 bits, Android 7 et plus) ;
+- APK Android (`Splatia-1.0.0.apk`, téléphones ARM 32 et 64 bits, Android 7 et plus) ;
   sur iPhone, l'application s'ouvre avec Expo Go.
 
 ### Splatia Studio (Windows)

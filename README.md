@@ -33,7 +33,8 @@ Résultat : `mobile\dist\Splatia-<version>.apk`. Le script copie le dépôt dans
 court (`D:\sapk` par défaut, à cause de la limite de 260 caractères de Windows) et donne
 à Gradle les certificats d'un antivirus qui inspecte le HTTPS. Le premier lancement
 télécharge plusieurs Go (environ une heure), les suivants prennent quelques minutes.
-`-AllArchitectures` ajoute les téléphones 32 bits et les émulateurs. Tests du script :
+L'APK couvre les téléphones ARM 32 et 64 bits ; `-AllArchitectures` ajoute les
+émulateurs. Tests du script :
 `Invoke-Pester .\tools\tests`.
 
 ## Principes
