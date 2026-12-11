@@ -1,12 +1,11 @@
 import { useEffect } from 'react';
-import { Image, type ImageSourcePropType, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { LocalPhoto, PhotoSyncStatus, ProjectPresenter } from '@splatia/core';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { PhotoSyncStatus, ProjectPresenter } from '@splatia/core';
 import type { PhotoPicker } from '../../media/photoPicker';
 import { Button, colors } from '../../ui/components';
 import { usePresenter } from '../usePresenter';
-
-/** Where to load a photo already on the server, or null when the server is not configured. */
-export type RemotePhotoSource = (remoteProjectId: string, remotePhotoId: string) => ImageSourcePropType | null;
+import { FallbackImage } from './FallbackImage';
+import { photoSources, type RemotePhotoSource } from './photoSources';
 
 interface Props {
   presenter: ProjectPresenter;
@@ -20,6 +19,8 @@ const STATUS_LABEL: Record<PhotoSyncStatus, string> = {
   uploaded: 'on the server',
   failed: 'not sent',
 };
+
+export type { RemotePhotoSource };
 
 export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props) {
   const state = usePresenter(presenter);
@@ -41,12 +42,6 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
     if (photos.length > 0 || skipped.length > 0) await presenter.addPhotos(photos, skipped);
   }
 
-  function thumbnail(photo: LocalPhoto): ImageSourcePropType | null {
-    if (photo.localUri !== null) return { uri: photo.localUri };
-    if (remoteProjectId !== null && photo.remoteId !== null) return remotePhoto(remoteProjectId, photo.remoteId);
-    return null;
-  }
-
   return (
     <ScrollView contentContainerStyle={styles.container}>
       <Button label="‹ Projects" onPress={onBack} secondary />
@@ -62,14 +57,15 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
       )}
 
       {state.photos.map((photo) => {
-        const source = thumbnail(photo);
         return (
           <View key={photo.localId} style={styles.item}>
-            {source ? (
-              <Image source={source} style={styles.thumb} resizeMode="cover" />
-            ) : (
-              <View style={[styles.thumb, styles.noThumb]} />
-            )}
+            <FallbackImage
+              // A new key restarts the attempts when the photo's sources change (sent, settings).
+              key={`${photo.localUri ?? ''}|${remoteProjectId ?? ''}|${photo.remoteId ?? ''}`}
+              sources={photoSources(photo, remoteProjectId, remotePhoto)}
+              style={styles.thumb}
+              placeholderStyle={[styles.thumb, styles.noThumb]}
+            />
             <View style={styles.itemText}>
               <Text style={styles.itemName} numberOfLines={1}>
                 {photo.fileName}

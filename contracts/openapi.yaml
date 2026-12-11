@@ -122,6 +122,22 @@ paths:
             image/jpeg: { schema: { type: string, format: binary } }
             image/png: { schema: { type: string, format: binary } }
         "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{projectId}/photos/{photoId}/thumbnail:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: downloadPhotoThumbnail
+      summary: Petite version JPEG de la photo (384 px au plus, redressée)
+      description: >-
+        Fabriquée à la première demande puis gardée sur le serveur. 404 si la photo
+        n'est pas lisible comme image : afficher alors la photo complète.
+      responses:
+        "200":
+          description: Miniature
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+        "404": { $ref: "#/components/responses/NotFound" }
   /projects/{projectId}/job:
     parameters:
       - { $ref: "#/components/parameters/ProjectId" }

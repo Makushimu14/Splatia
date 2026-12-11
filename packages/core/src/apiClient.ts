@@ -57,9 +57,25 @@ export class ApiClient {
 
   /** Where to load a photo stored on the server (an image component can use it directly). */
   photoSource(projectId: string, photoId: string): { uri: string; headers: Record<string, string> } {
+    return this.photoUrl(projectId, photoId, 'file');
+  }
+
+  /** A small upright version of a server photo (384 px at most), for grids and lists. */
+  photoThumbnailSource(
+    projectId: string,
+    photoId: string,
+  ): { uri: string; headers: Record<string, string> } {
+    return this.photoUrl(projectId, photoId, 'thumbnail');
+  }
+
+  private photoUrl(
+    projectId: string,
+    photoId: string,
+    kind: 'file' | 'thumbnail',
+  ): { uri: string; headers: Record<string, string> } {
     const project = encodeURIComponent(projectId);
     return {
-      uri: `${this.baseUrl}/projects/${project}/photos/${encodeURIComponent(photoId)}/file`,
+      uri: `${this.baseUrl}/projects/${project}/photos/${encodeURIComponent(photoId)}/${kind}`,
       headers: { Authorization: `Bearer ${this.token}` },
     };
   }

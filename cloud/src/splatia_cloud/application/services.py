@@ -11,6 +11,8 @@ from splatia_cloud.application.ports import (
     PhotoRepository,
     ProjectRepository,
     ReconstructionPipeline,
+    ThumbnailMaker,
+    ThumbnailUnavailableError,
 )
 from splatia_cloud.domain.errors import ConflictError, NotFoundError, ValidationError
 from splatia_cloud.domain.models import (
@@ -45,10 +47,12 @@ class ProjectService:
         projects: ProjectRepository,
         photos: PhotoRepository,
         storage: FileStorage,
+        thumbnails: ThumbnailMaker,
     ) -> None:
         self._projects = projects
         self._photos = photos
         self._storage = storage
+        self._thumbnails = thumbnails
 
     def create(self, name: str, client_id: str | None = None) -> tuple[Project, bool]:
         """Returns the project and whether it was created (False: already known client_id)."""
@@ -100,6 +104,17 @@ class ProjectService:
         if not path.is_file():
             raise NotFoundError("photo file is missing on the server")
         return path
+
+    def photo_thumbnail(self, project_id: str, photo_id: str) -> Path:
+        """A small version of the photo, made on first request then kept on disk."""
+        source = self.photo_file(project_id, photo_id)
+        target = self._storage.thumbnail_path(project_id, source.name)
+        if not target.is_file() or target.stat().st_mtime < source.stat().st_mtime:
+            try:
+                self._thumbnails.make(source, target)
+            except ThumbnailUnavailableError as exc:
+                raise NotFoundError(f"no thumbnail for photo {photo_id}: {exc}") from exc
+        return target
 
     def add_photo(
         self,
