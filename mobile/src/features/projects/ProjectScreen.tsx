@@ -27,6 +27,9 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
   useEffect(() => {
     // Shows what the server already has; offline, the phone's own list is enough.
     void presenter.refreshFromServer(true);
+    // Keeps the generation status up to date while this screen is open.
+    void presenter.watchJob();
+    return () => presenter.stopWatching();
   }, [presenter]);
 
   const toSend = state.photos.filter((p) => p.status !== 'uploaded').length;

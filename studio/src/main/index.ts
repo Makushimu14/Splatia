@@ -1,10 +1,18 @@
 import { join } from 'node:path';
 import { app, BrowserWindow, ipcMain } from 'electron';
 import { LocalSettingsGateway, type ServerSettings, type SettingsGateway } from '@splatia/core';
+import { toIpcResult } from '../shared/ipcResult';
+import { MODELS_CHANNELS } from '../shared/modelsGateway';
 import { SETTINGS_CHANNELS } from '../shared/settingsGateway';
 import { FileKeyValueStorage } from './fileStorage';
+import { ServerModelGateway } from './serverModelGateway';
 
 function registerIpc(settings: SettingsGateway): void {
+  const models = new ServerModelGateway(settings);
+  ipcMain.handle(MODELS_CHANNELS.listProjects, () => toIpcResult(() => models.listProjects()));
+  ipcMain.handle(MODELS_CHANNELS.downloadModel, (_event, projectId: string) =>
+    toIpcResult(() => models.downloadModel(projectId)),
+  );
   ipcMain.handle(SETTINGS_CHANNELS.load, () => settings.load());
   ipcMain.handle(SETTINGS_CHANNELS.save, (_event, value: ServerSettings) => settings.save(value));
   ipcMain.handle(SETTINGS_CHANNELS.testConnection, (_event, value: ServerSettings) =>
@@ -14,8 +22,9 @@ function registerIpc(settings: SettingsGateway): void {
 
 function createWindow(): void {
   const window = new BrowserWindow({
-    width: 1100,
-    height: 720,
+    width: 1280,
+    height: 800,
+    backgroundColor: '#14161a',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       contextIsolation: true,

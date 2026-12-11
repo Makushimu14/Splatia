@@ -13,6 +13,21 @@ import type { SyncService } from './syncService';
 
 export type JobApi = Pick<ApiClient, 'startJob' | 'getJob'>;
 
+/** Runs `task` after `ms` milliseconds; returns a function that cancels it. */
+export type Scheduler = (task: () => void, ms: number) => () => void;
+
+const timeoutScheduler: Scheduler = (task, ms) => {
+  const handle = setTimeout(task, ms);
+  return () => clearTimeout(handle);
+};
+
+/** How often a running generation is checked. */
+export const JOB_POLL_MS = 3000;
+
+function isActive(job: Job | null): boolean {
+  return job?.status === 'queued' || job?.status === 'running';
+}
+
 export interface ProjectState {
   project: LocalProject | null;
   photos: LocalPhoto[];
@@ -40,9 +55,13 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
     private readonly jobs: () => JobApi | null,
     private readonly newId: () => string = createLocalId,
     private readonly now: () => string = () => new Date().toISOString(),
+    private readonly schedule: Scheduler = timeoutScheduler,
   ) {
     super({ project: null, photos: [], busy: false, job: null, message: '', error: '' });
   }
+
+  private cancelPoll: (() => void) | null = null;
+  private watching = false;
 
   async load(): Promise<void> {
     const project = await this.store.getProject(this.projectLocalId);
@@ -131,12 +150,48 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
     await this.withRemoteProject(async (api, remoteId) => {
       this.update({ job: await api.startJob(remoteId) });
     }, 'Could not start the generation');
+    this.pollWhileActive();
   }
 
   async refreshJob(): Promise<void> {
     await this.withRemoteProject(async (api, remoteId) => {
       this.update({ job: await api.getJob(remoteId) });
     }, 'Could not read the job status');
+    this.pollWhileActive();
+  }
+
+  /**
+   * While the screen is open: shows the last generation and keeps its status up to date
+   * until it ends. Silent: no generation yet, or no network, is not an error here.
+   */
+  async watchJob(): Promise<void> {
+    this.watching = true;
+    const project = await this.store.getProject(this.projectLocalId);
+    const api = this.jobs();
+    if (project?.remoteId == null || api === null) return;
+    try {
+      this.update({ job: await api.getJob(project.remoteId) });
+    } catch {
+      return;
+    }
+    this.pollWhileActive();
+  }
+
+  /** Stops the automatic checks (screen closed). */
+  stopWatching(): void {
+    this.watching = false;
+    this.cancelPoll?.();
+    this.cancelPoll = null;
+  }
+
+  private pollWhileActive(): void {
+    this.cancelPoll?.();
+    this.cancelPoll = null;
+    if (!this.watching || !isActive(this.getState().job)) return;
+    this.cancelPoll = this.schedule(() => {
+      this.cancelPoll = null;
+      void this.refreshJob();
+    }, JOB_POLL_MS);
   }
 
   private async withRemoteProject(
