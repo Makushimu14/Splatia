@@ -4,7 +4,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol
 
-from splatia_cloud.domain.models import Job, Photo, Project
+from splatia_cloud.domain.models import Job, Photo, Project, Quality
 
 ProgressCallback = Callable[[float], None]
 
@@ -76,4 +76,5 @@ class ReconstructionPipeline(Protocol):
         photos_dir: Path,
         output_path: Path,
         on_progress: ProgressCallback,
+        quality: Quality = Quality.FINAL,
     ) -> None: ...

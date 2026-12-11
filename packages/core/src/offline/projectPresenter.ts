@@ -1,6 +1,6 @@
 import type { ApiClient } from '../apiClient';
 import { StatefulPresenter } from '../presenter';
-import type { Job } from '../types';
+import type { Job, Quality } from '../types';
 import {
   createLocalId,
   type LocalPhoto,
@@ -210,9 +210,9 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
     await this.load();
   }
 
-  async startJob(): Promise<void> {
+  async startJob(quality: Quality = 'final'): Promise<void> {
     await this.withRemoteProject(async (api, remoteId) => {
-      this.update({ job: await api.startJob(remoteId) });
+      this.update({ job: await api.startJob(remoteId, quality) });
     }, 'Could not start the generation');
     this.pollWhileActive();
   }

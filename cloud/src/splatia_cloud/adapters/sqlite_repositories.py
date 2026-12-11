@@ -6,7 +6,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
-from splatia_cloud.domain.models import GeoPoint, Job, JobStatus, Photo, Project
+from splatia_cloud.domain.models import GeoPoint, Job, JobStatus, Photo, Project, Quality
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -40,6 +40,9 @@ _MIGRATIONS = (
     ALTER TABLE photos ADD COLUMN client_id TEXT;
     CREATE UNIQUE INDEX projects_client_id ON projects(client_id);
     CREATE UNIQUE INDEX photos_client_id ON photos(project_id, client_id);
+    """,
+    """
+    ALTER TABLE jobs ADD COLUMN quality TEXT NOT NULL DEFAULT 'final';
     """,
 )
 
@@ -188,9 +191,17 @@ class SqliteJobRepository:
                 return
             next_seq = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM jobs").fetchone()[0]
             conn.execute(
-                "INSERT INTO jobs (id, project_id, status, progress, error, seq)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (job.id, job.project_id, job.status.value, job.progress, job.error, next_seq),
+                "INSERT INTO jobs (id, project_id, status, progress, error, seq, quality)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    job.id,
+                    job.project_id,
+                    job.status.value,
+                    job.progress,
+                    job.error,
+                    next_seq,
+                    job.quality.value,
+                ),
             )
 
     def get_latest_for_project(self, project_id: str) -> Job | None:
@@ -235,4 +246,5 @@ class SqliteJobRepository:
             status=JobStatus(row["status"]),
             progress=row["progress"],
             error=row["error"],
+            quality=Quality(row["quality"]),
         )

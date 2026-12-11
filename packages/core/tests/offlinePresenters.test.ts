@@ -167,7 +167,7 @@ describe('ProjectPresenter', () => {
     await presenter.sendWaiting();
     await presenter.startJob();
     const remoteId = (await store.getProject('a'))?.remoteId;
-    expect(api.startJob).toHaveBeenCalledWith(remoteId);
+    expect(api.startJob).toHaveBeenCalledWith(remoteId, 'final');
     await presenter.refreshJob();
     expect(presenter.getState().job).toMatchObject({ status: 'running', progress: 0.4 });
   });
@@ -181,6 +181,17 @@ describe('ProjectPresenter', () => {
     const unconfigured = makePresenter(null);
     await unconfigured.refreshJob();
     expect(unconfigured.getState().error).toMatch(/Settings/);
+  });
+
+  it('asks the server for the chosen quality', async () => {
+    const api = jobs();
+    const presenter = makePresenter(api);
+    await presenter.addPhotos([picked('a.jpg')]);
+    await presenter.sendWaiting();
+    await presenter.startJob('fast');
+    const remoteId = (await store.getProject('a'))!.remoteId;
+    expect(api.startJob).toHaveBeenCalledWith(remoteId, 'fast');
+    presenter.stopWatching();
   });
 
   it('leaves out photos the project already has, and says so', async () => {

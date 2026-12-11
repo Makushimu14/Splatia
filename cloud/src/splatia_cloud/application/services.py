@@ -20,6 +20,7 @@ from splatia_cloud.domain.models import (
     Job,
     Photo,
     Project,
+    Quality,
     validate_client_id,
 )
 
@@ -170,7 +171,7 @@ class ReconstructionService:
         self._storage = storage
         self._pipeline = pipeline
 
-    def request(self, project_id: str) -> Job:
+    def request(self, project_id: str, quality: Quality = Quality.FINAL) -> Job:
         if self._projects.get(project_id) is None:
             raise NotFoundError(f"project {project_id} not found")
         latest = self._jobs.get_latest_for_project(project_id)
@@ -178,7 +179,7 @@ class ReconstructionService:
             raise ConflictError("a job is already in progress for this project")
         if len(self._photos.list_for_project(project_id)) < MIN_PHOTOS_FOR_RECONSTRUCTION:
             raise ConflictError(f"at least {MIN_PHOTOS_FOR_RECONSTRUCTION} photos are required")
-        job = Job(id=_new_id(), project_id=project_id)
+        job = Job(id=_new_id(), project_id=project_id, quality=quality)
         self._jobs.save(job)
         return job
 
@@ -215,6 +216,7 @@ class ReconstructionService:
                 photos_dir=self._storage.photos_dir(job.project_id),
                 output_path=self._storage.model_path(job.project_id),
                 on_progress=on_progress,
+                quality=job.quality,
             )
         except Exception as exc:  # noqa: BLE001 - any pipeline failure must be reported
             job = job.fail(str(exc))

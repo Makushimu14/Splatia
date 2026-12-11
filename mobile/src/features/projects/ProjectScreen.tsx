@@ -5,6 +5,7 @@ import type { PhotoPicker } from '../../media/photoPicker';
 import { Button, colors } from '../../ui/components';
 import { usePresenter } from '../usePresenter';
 import { FallbackImage } from './FallbackImage';
+import { jobLabel } from './jobLabel';
 import { photoSources, type RemotePhotoSource } from './photoSources';
 
 interface Props {
@@ -117,14 +118,17 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
 
       <View style={styles.separator} />
 
-      <Button label="Generate 3D model" onPress={() => void presenter.startJob()} />
+      <Text style={styles.sectionTitle}>3D model</Text>
+      <Text style={styles.muted}>
+        Quick preview: a few minutes, to check the photos are enough. Best quality: several
+        times longer, for the final model.
+      </Text>
+      <Button label="Quick preview" onPress={() => void presenter.startJob('fast')} />
+      <Button label="Best quality" onPress={() => void presenter.startJob('final')} />
       <Button label="Refresh status" onPress={() => void presenter.refreshJob()} secondary />
 
       {state.job && (
-        <Text style={styles.jobText}>
-          Generation: {state.job.status} ({Math.round(state.job.progress * 100)}%)
-          {state.job.error ? ` — ${state.job.error}` : ''}
-        </Text>
+        <Text style={styles.jobText}>{jobLabel(state.job)}</Text>
       )}
     </ScrollView>
   );
@@ -146,4 +150,5 @@ const styles = StyleSheet.create({
   error: { color: colors.error },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: 8 },
   jobText: { color: colors.text },
+  sectionTitle: { fontSize: 17, fontWeight: '600', color: colors.text },
 });
