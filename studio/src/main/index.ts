@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { app, BrowserWindow, ipcMain, safeStorage } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, safeStorage } from 'electron';
 import {
   LocalSettingsGateway,
   pickLocale,
@@ -53,6 +53,9 @@ function createWindow(): void {
 app.whenReady().then(() => {
   // Messages made here (e.g. missing settings) are shown in the window: same language.
   setLocale(pickLocale(app.getPreferredSystemLanguages()));
+  // No File / Edit / View… bar: everything happens in the window, which is translated.
+  // Copy and paste keep working in the text fields.
+  Menu.setApplicationMenu(null);
   // The access token is encrypted with the user's Windows session (safeStorage).
   const storage = new EncryptedKeyValueStorage(
     new FileKeyValueStorage(join(app.getPath('userData'), 'settings.json')),
