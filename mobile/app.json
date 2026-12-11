@@ -17,7 +17,9 @@
     },
     "android": {
       "package": "com.splatia.mobile",
-      "permissions": ["ACCESS_MEDIA_LOCATION"],
+      "permissions": [
+        "ACCESS_MEDIA_LOCATION"
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -46,7 +48,8 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "expo-sqlite"
     ]
   }
 }

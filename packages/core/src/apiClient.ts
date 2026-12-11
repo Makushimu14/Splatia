@@ -39,8 +39,23 @@ export class ApiClient {
     return this.request<Project[]>('GET', '/projects');
   }
 
-  createProject(name: string): Promise<Project> {
-    return this.request<Project>('POST', '/projects', { json: { name } });
+  /** With a clientId, sending the same project twice returns the first one (no duplicate). */
+  createProject(name: string, clientId?: string): Promise<Project> {
+    const json = clientId === undefined ? { name } : { name, clientId };
+    return this.request<Project>('POST', '/projects', { json });
+  }
+
+  listPhotos(projectId: string): Promise<Photo[]> {
+    return this.request<Photo[]>('GET', `/projects/${encodeURIComponent(projectId)}/photos`);
+  }
+
+  /** Where to load a photo stored on the server (an image component can use it directly). */
+  photoSource(projectId: string, photoId: string): { uri: string; headers: Record<string, string> } {
+    const project = encodeURIComponent(projectId);
+    return {
+      uri: `${this.baseUrl}/projects/${project}/photos/${encodeURIComponent(photoId)}/file`,
+      headers: { Authorization: `Bearer ${this.token}` },
+    };
   }
 
   deleteProject(projectId: string): Promise<void> {
@@ -50,14 +65,23 @@ export class ApiClient {
   /**
    * Uploads one photo. GPS is optional: it is only sent when both coordinates are known.
    * `file` is a React Native file descriptor ({ uri, name, type }) or a Blob.
+   * With a clientId, sending the same photo twice returns the first one (no duplicate).
    */
-  uploadPhoto(projectId: string, file: PhotoFile | Blob, location?: GeoPoint | null): Promise<Photo> {
+  uploadPhoto(
+    projectId: string,
+    file: PhotoFile | Blob,
+    location?: GeoPoint | null,
+    clientId?: string,
+  ): Promise<Photo> {
     const form = new FormData();
     if (file instanceof Blob) {
       form.append('file', file);
     } else {
       // The explicit file name keeps the extension we computed (e.g. .HEIC -> .jpg).
       form.append('file', this.toUploadable(file), file.name);
+    }
+    if (clientId !== undefined) {
+      form.append('clientId', clientId);
     }
     if (location) {
       form.append('latitude', String(location.latitude));

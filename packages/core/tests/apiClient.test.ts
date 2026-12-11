@@ -80,6 +80,36 @@ describe('ApiClient', () => {
     });
   });
 
+  it('sends the clientId when creating a project, and omits it otherwise', async () => {
+    const project = { id: '1', name: 'T', createdAt: 'x', photoCount: 0, modelAvailable: false };
+    const { fetch, calls } = fakeFetch({ 'POST /projects': () => json(project, 201) });
+    const client = new ApiClient(settings, fetch);
+    await client.createProject('T', 'local-1');
+    await client.createProject('T');
+    expect(calls[0]?.init?.body).toBe(JSON.stringify({ name: 'T', clientId: 'local-1' }));
+    expect(calls[1]?.init?.body).toBe(JSON.stringify({ name: 'T' }));
+  });
+
+  it('sends the clientId with a photo', async () => {
+    const photo = { id: 'p', projectId: '1', filename: 'a.jpg' };
+    const { fetch, calls } = fakeFetch({ 'POST /projects/1/photos': () => json(photo, 201) });
+    await new ApiClient(settings, fetch).uploadPhoto('1', new Blob(['x']), null, 'local-9');
+    expect((calls[0]?.init?.body as FormData).get('clientId')).toBe('local-9');
+  });
+
+  it('lists the photos of a project', async () => {
+    const photos = [{ id: 'p', projectId: '1', filename: 'a.jpg', clientId: 'c' }];
+    const { fetch } = fakeFetch({ 'GET /projects/1/photos': () => json(photos) });
+    expect(await new ApiClient(settings, fetch).listPhotos('1')).toEqual(photos);
+  });
+
+  it('gives an authenticated source for a stored photo', () => {
+    expect(new ApiClient(settings).photoSource('a b', 'x/y')).toEqual({
+      uri: 'http://srv:8000/projects/a%20b/photos/x%2Fy/file',
+      headers: { Authorization: 'Bearer secret' },
+    });
+  });
+
   it('handles 204 responses', async () => {
     const { fetch } = fakeFetch({
       'DELETE /projects/1': () => new Response(null, { status: 204 }),

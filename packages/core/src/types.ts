@@ -11,6 +11,7 @@ export interface Project {
   createdAt: string;
   photoCount: number;
   modelAvailable: boolean;
+  clientId?: string | null;
 }
 
 /** GPS position of a photo. Always optional. */
@@ -25,6 +26,7 @@ export interface Photo {
   projectId: string;
   filename: string;
   location?: GeoPoint | null;
+  clientId?: string | null;
 }
 
 /** A local photo to upload (React Native file descriptor, or a Blob on desktop). */

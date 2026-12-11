@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
-import { FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import type { Project, ProjectsPresenter } from '@splatia/core';
+import { Alert, FlatList, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import type { LocalProject, ProjectSummary, ProjectsPresenter } from '@splatia/core';
 import { Button, colors } from '../../ui/components';
 import { usePresenter } from '../usePresenter';
 
 interface Props {
   presenter: ProjectsPresenter;
-  onOpen: (project: Project) => void;
+  onOpen: (project: LocalProject) => void;
+}
+
+function describe({ project, photoCount, waitingCount }: ProjectSummary): string {
+  const photos = `${photoCount} photo${photoCount === 1 ? '' : 's'}`;
+  if (waitingCount > 0) return `${photos} · ${waitingCount} to send`;
+  return project.remoteId === null ? `${photos} · only on this phone` : `${photos} · all sent`;
 }
 
 export function ProjectsScreen({ presenter, onOpen }: Props) {
@@ -24,6 +30,14 @@ export function ProjectsScreen({ presenter, onOpen }: Props) {
       setName('');
       onOpen(project);
     }
+  }
+
+  function confirmDelete(project: LocalProject) {
+    const where = project.remoteId === null ? 'from this phone' : 'from this phone and the server';
+    Alert.alert(`Delete "${project.name}"?`, `Its photos will be deleted ${where}. This cannot be undone.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void presenter.remove(project.localId) },
+    ]);
   }
 
   return (
@@ -48,19 +62,25 @@ export function ProjectsScreen({ presenter, onOpen }: Props) {
 
       <FlatList
         data={state.projects}
-        keyExtractor={(project) => project.id}
-        refreshing={state.loading}
-        onRefresh={() => void presenter.load()}
+        keyExtractor={(summary) => summary.project.localId}
+        refreshing={state.syncing}
+        // Pull down: fetch from the server what this phone does not have.
+        onRefresh={() => void presenter.refreshFromServer()}
         ListEmptyComponent={
-          <Text style={styles.empty}>{state.loading ? 'Loading…' : 'No project yet.'}</Text>
+          <Text style={styles.empty}>
+            {state.loading ? 'Loading…' : 'No project yet. Pull down to get the server’s projects.'}
+          </Text>
         }
         renderItem={({ item }) => (
-          <Pressable style={styles.item} onPress={() => onOpen(item)} accessibilityRole="button">
-            <Text style={styles.itemName}>{item.name}</Text>
-            <Text style={styles.itemMeta}>
-              {item.photoCount} photo{item.photoCount === 1 ? '' : 's'}
-              {item.modelAvailable ? ' · 3D model ready' : ''}
-            </Text>
+          <Pressable
+            style={styles.item}
+            onPress={() => onOpen(item.project)}
+            onLongPress={() => confirmDelete(item.project)}
+            accessibilityRole="button"
+            accessibilityHint="Long press to delete"
+          >
+            <Text style={styles.itemName}>{item.project.name}</Text>
+            <Text style={[styles.itemMeta, item.waitingCount > 0 && styles.waiting]}>{describe(item)}</Text>
           </Pressable>
         )}
       />
@@ -87,4 +107,5 @@ const styles = StyleSheet.create({
   item: { paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
   itemName: { fontSize: 16, color: colors.text },
   itemMeta: { color: colors.muted, marginTop: 2 },
+  waiting: { color: colors.primary },
 });
