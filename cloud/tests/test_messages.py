@@ -73,7 +73,8 @@ def test_stored_messages_come_back_and_old_texts_stay_as_they_are() -> None:
 def test_api_errors_follow_the_asked_language(client: TestClient) -> None:
     missing = "/projects/nope/job"
     assert client.get(missing).json()["detail"] == "no job for project nope"
-    assert client.get(missing, headers=FR).json()["detail"] == "aucune génération pour le projet nope"
+    french = client.get(missing, headers=FR).json()["detail"]
+    assert french == "aucune génération pour le projet nope"
     created = client.post("/projects", json={"name": "P"}).json()
     no_photos = client.post(f"/projects/{created['id']}/job", headers=FR)
     assert no_photos.status_code == 409
