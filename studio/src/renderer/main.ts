@@ -4,6 +4,7 @@ import {
   pickLocale,
   SettingsPresenter,
   setLocale,
+  ThemePresenter,
   type OpenedModel,
 } from '@splatia/core';
 import type { ModelGateway } from '../shared/modelsGateway';
@@ -11,6 +12,7 @@ import type { SettingsGateway } from '../shared/settingsGateway';
 import { mountProjectsView } from './projects/projectsView';
 import { mountSettingsView } from './settings/settingsView';
 import { studioText } from './studioText';
+import { applyTheme, browserStorage } from './theme/applyTheme';
 import { SplatViewer } from './viewer/splatViewer';
 
 declare global {
@@ -25,12 +27,20 @@ document.documentElement.lang = getLocale();
 const text = studioText();
 const count = (n: number) => n.toLocaleString(getLocale());
 
+// Light or dark: chosen in Settings, or following Windows.
+const systemDark = window.matchMedia('(prefers-color-scheme: dark)');
+const themePresenter = new ThemePresenter(browserStorage(window.localStorage), systemDark.matches);
+themePresenter.subscribe(({ theme, palette }) => applyTheme(document.documentElement, theme, palette));
+systemDark.addEventListener('change', (event) => themePresenter.setSystemIsDark(event.matches));
+void themePresenter.init();
+
 const settingsPresenter = new SettingsPresenter(window.splatia.settings);
 const modelsPresenter = new ModelsPresenter(window.splatia.models);
 
 const root = document.getElementById('app')!;
 root.innerHTML = `
   <nav class="tabs">
+    <span class="brand">Splatia <span>Studio</span></span>
     <button type="button" data-tab="projects">${text.projectsTab}</button>
     <button type="button" data-tab="settings">${text.settingsTab}</button>
   </nav>
@@ -94,7 +104,7 @@ async function openViewer(model: OpenedModel): Promise<void> {
 
 root.querySelector('#viewer-close')!.addEventListener('click', closeViewer);
 
-mountSettingsView(tabs.settings, settingsPresenter);
+mountSettingsView(tabs.settings, settingsPresenter, themePresenter);
 mountProjectsView(tabs.projects, modelsPresenter, (model) => void openViewer(model));
 void settingsPresenter.init();
 showTab('projects');
