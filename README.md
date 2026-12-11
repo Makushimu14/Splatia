@@ -46,11 +46,14 @@ installé dans son propre environnement Python. Avant de lancer le serveur :
 | `SPLATIA_COLMAP` | Programme COLMAP | `D:\outils\colmap\COLMAP.bat` |
 | `SPLATIA_GS_REPO` | Dossier du code de l'Inria (contient `train.py`) | `D:\outils\gaussian-splatting` |
 | `SPLATIA_GS_PYTHON` | Python de l'environnement où ce code est installé | `C:\...\envs\splatia-gs\python.exe` |
-| `SPLATIA_GS_ITERATIONS` | Itérations d'entraînement (30 000 par défaut) | `7000` |
+| `SPLATIA_GS_ITERATIONS` | Itérations de la qualité « finale » (30 000 par défaut) ; l'« aperçu rapide » en fait 7 000 au plus | `30000` |
 
 Le serveur refuse de démarrer si un chemin est faux, en disant lequel. Les
 fichiers de travail et les journaux (`colmap.log`, `training.log`) sont dans
 `data/projects/<projet>/work`.
+
+Le téléphone choisit la qualité à chaque génération : **aperçu rapide** pour vérifier
+que les photos suffisent, **meilleure qualité** pour le modèle final.
 
 Prévoir au moins 20 à 30 photos qui se recouvrent largement. Ordre de grandeur
 sur une RTX 3080 portable : 40 photos et 3 000 itérations en moins de 2 minutes ;

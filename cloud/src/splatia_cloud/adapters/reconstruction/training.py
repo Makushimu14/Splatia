@@ -22,7 +22,13 @@ class GaussianSplattingTrainer:
     runner: CommandRunner
     iterations: int = 30_000
 
-    def train(self, dataset: Path, output_dir: Path, on_progress: Callable[[float], None]) -> Path:
+    def train(
+        self,
+        dataset: Path,
+        output_dir: Path,
+        on_progress: Callable[[float], None],
+        iterations: int | None = None,
+    ) -> Path:
         """Returns the trained model (point_cloud.ply)."""
         # train.py runs from the repository folder: relative paths would point inside it.
         dataset = dataset.resolve()
@@ -38,7 +44,7 @@ class GaussianSplattingTrainer:
                 last_percent = int(match.group(1))
                 on_progress(min(last_percent, 100) / 100)
 
-        n = str(self.iterations)
+        n = str(self.iterations if iterations is None else iterations)
         code = self.runner.run(
             [
                 str(self.python),

@@ -154,6 +154,12 @@ paths:
     post:
       operationId: startJob
       summary: Lance la génération du modèle 3D
+      requestBody:
+        required: false
+        description: Sans corps, la qualité finale est utilisée.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobCreate" }
       responses:
         "202":
           description: Job accepté
@@ -259,3 +265,14 @@ components:
         status: { type: string, enum: [queued, running, succeeded, failed] }
         progress: { type: number, minimum: 0, maximum: 1 }
         error: { type: [string, "null"] }
+        quality: { $ref: "#/components/schemas/Quality" }
+    Quality:
+      type: string
+      enum: [fast, final]
+      description: >-
+        fast : entraînement court (7 000 itérations), pour un aperçu en quelques minutes.
+        final : la longueur configurée sur le serveur (30 000 par défaut), le meilleur rendu.
+    JobCreate:
+      type: object
+      properties:
+        quality: { $ref: "#/components/schemas/Quality", default: final }

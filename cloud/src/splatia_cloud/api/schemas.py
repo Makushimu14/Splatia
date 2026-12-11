@@ -5,7 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from splatia_cloud.domain.models import GeoPoint, Job, Photo, Project
+from splatia_cloud.domain.models import GeoPoint, Job, Photo, Project, Quality
 
 
 class ApiModel(BaseModel):
@@ -70,12 +70,17 @@ class PhotoOut(ApiModel):
         )
 
 
+class JobCreate(ApiModel):
+    quality: Quality = Quality.FINAL
+
+
 class JobOut(ApiModel):
     id: str
     project_id: str
     status: str
     progress: float
     error: str | None = None
+    quality: Quality = Quality.FINAL
 
     @classmethod
     def build(cls, job: Job) -> JobOut:
@@ -85,4 +90,5 @@ class JobOut(ApiModel):
             status=job.status.value,
             progress=job.progress,
             error=job.error,
+            quality=job.quality,
         )

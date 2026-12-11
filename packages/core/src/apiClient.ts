@@ -1,4 +1,4 @@
-import type { GeoPoint, Health, Job, Photo, PhotoFile, Project, ServerSettings } from './types';
+import type { GeoPoint, Health, Job, Photo, PhotoFile, Project, Quality, ServerSettings } from './types';
 
 interface RequestOptions {
   json?: unknown;
@@ -122,8 +122,10 @@ export class ApiClient {
     });
   }
 
-  startJob(projectId: string): Promise<Job> {
-    return this.request<Job>('POST', `/projects/${encodeURIComponent(projectId)}/job`);
+  /** Without a quality the server makes the final one. */
+  startJob(projectId: string, quality?: Quality): Promise<Job> {
+    const path = `/projects/${encodeURIComponent(projectId)}/job`;
+    return this.request<Job>('POST', path, quality === undefined ? {} : { json: { quality } });
   }
 
   getJob(projectId: string): Promise<Job> {

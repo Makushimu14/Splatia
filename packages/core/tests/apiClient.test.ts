@@ -90,6 +90,16 @@ describe('ApiClient', () => {
     expect(calls[1]?.init?.body).toBe(JSON.stringify({ name: 'T' }));
   });
 
+  it('asks for a generation quality only when one is chosen', async () => {
+    const job = { id: 'j', projectId: '1', status: 'queued', progress: 0, quality: 'fast' };
+    const { fetch, calls } = fakeFetch({ 'POST /projects/1/job': () => json(job, 202) });
+    const client = new ApiClient(settings, fetch);
+    expect(await client.startJob('1', 'fast')).toEqual(job);
+    await client.startJob('1');
+    expect(calls[0]?.init?.body).toBe(JSON.stringify({ quality: 'fast' }));
+    expect(calls[1]?.init?.body).toBeUndefined();
+  });
+
   it('sends the clientId with a photo', async () => {
     const photo = { id: 'p', projectId: '1', filename: 'a.jpg' };
     const { fetch, calls } = fakeFetch({ 'POST /projects/1/photos': () => json(photo, 201) });

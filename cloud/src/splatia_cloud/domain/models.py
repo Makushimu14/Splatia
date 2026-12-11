@@ -72,6 +72,13 @@ class JobStatus(StrEnum):
         return self in (JobStatus.QUEUED, JobStatus.RUNNING)
 
 
+class Quality(StrEnum):
+    """How long the model is trained: a quick look, or the best the method gives."""
+
+    FAST = "fast"
+    FINAL = "final"
+
+
 @dataclass(frozen=True)
 class Job:
     id: str
@@ -79,6 +86,7 @@ class Job:
     status: JobStatus = JobStatus.QUEUED
     progress: float = 0.0
     error: str | None = None
+    quality: Quality = Quality.FINAL
 
     def start(self) -> Job:
         return replace(self, status=JobStatus.RUNNING, progress=0.0)

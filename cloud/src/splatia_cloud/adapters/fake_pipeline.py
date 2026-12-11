@@ -7,7 +7,7 @@ from functools import cache
 from pathlib import Path
 
 from splatia_cloud.application.ports import ProgressCallback
-from splatia_cloud.domain.models import Photo
+from splatia_cloud.domain.models import Photo, Quality
 
 # Same layout as the PLY files written by the Inria gaussian-splatting code (SH degree 0).
 PLY_PROPERTIES = (
@@ -112,7 +112,9 @@ class FakePipeline:
         photos_dir: Path,
         output_path: Path,
         on_progress: ProgressCallback,
+        quality: Quality = Quality.FINAL,
     ) -> None:
+        # The demo room is the same whatever the quality.
         on_progress(0.5)
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_bytes(demo_scene_ply())

@@ -29,13 +29,20 @@ from splatia_cloud.adapters.sqlite_repositories import (
     SqliteProjectRepository,
 )
 from splatia_cloud.adapters.thumbnails import PillowThumbnailMaker
-from splatia_cloud.api.schemas import HealthOut, JobOut, PhotoOut, ProjectCreate, ProjectOut
+from splatia_cloud.api.schemas import (
+    HealthOut,
+    JobCreate,
+    JobOut,
+    PhotoOut,
+    ProjectCreate,
+    ProjectOut,
+)
 from splatia_cloud.application.ports import ReconstructionPipeline
 from splatia_cloud.application.services import ProjectService, ReconstructionService
 from splatia_cloud.application.worker import JobWorker
 from splatia_cloud.config import Settings
 from splatia_cloud.domain.errors import ConflictError, NotFoundError, ValidationError
-from splatia_cloud.domain.models import GeoPoint
+from splatia_cloud.domain.models import GeoPoint, Quality
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -204,9 +211,10 @@ def create_app(
         response_model=JobOut,
         status_code=status.HTTP_202_ACCEPTED,
     )
-    def start_job(project_id: str) -> JobOut:
-        # The job is only queued here; the worker picks it up.
-        return JobOut.build(services.reconstruction.request(project_id))
+    def start_job(project_id: str, body: JobCreate | None = None) -> JobOut:
+        # The job is only queued here; the worker picks it up. No body: final quality.
+        quality = body.quality if body is not None else Quality.FINAL
+        return JobOut.build(services.reconstruction.request(project_id, quality))
 
     @app.get("/projects/{project_id}/job", dependencies=auth, response_model=JobOut)
     def get_job(project_id: str) -> JobOut:
