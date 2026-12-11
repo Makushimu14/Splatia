@@ -2,6 +2,7 @@ import {
   ApiClient,
   ApiError,
   type FetchLike,
+  type Job,
   type ModelGateway,
   type Project,
   type SettingsGateway,
@@ -20,6 +21,16 @@ export class ServerModelGateway implements ModelGateway {
 
   async downloadModel(projectId: string): Promise<ArrayBuffer> {
     return (await this.client()).downloadModel(projectId);
+  }
+
+  async getJob(projectId: string): Promise<Job | null> {
+    try {
+      return await (await this.client()).getJob(projectId);
+    } catch (error) {
+      // 404: the project never had a generation, which is not an error here.
+      if (error instanceof ApiError && error.status === 404) return null;
+      throw error;
+    }
   }
 
   private async client(): Promise<ApiClient> {

@@ -19,6 +19,7 @@ function gateway(overrides: Partial<ModelGateway> = {}): ModelGateway {
   return {
     listProjects: vi.fn(async () => [project('1'), project('2')]),
     downloadModel: vi.fn(async () => ply(42)),
+    getJob: vi.fn(async () => null),
     ...overrides,
   };
 }

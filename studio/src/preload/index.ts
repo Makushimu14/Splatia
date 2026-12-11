@@ -18,6 +18,10 @@ const models: ModelGateway = {
     unwrapIpcResult(
       await (ipcRenderer.invoke(MODELS_CHANNELS.downloadModel, projectId) as Promise<IpcResult<never>>),
     ),
+  getJob: async (projectId: string) =>
+    unwrapIpcResult(
+      await (ipcRenderer.invoke(MODELS_CHANNELS.getJob, projectId) as Promise<IpcResult<never>>),
+    ),
 };
 
 contextBridge.exposeInMainWorld('splatia', { settings, models });

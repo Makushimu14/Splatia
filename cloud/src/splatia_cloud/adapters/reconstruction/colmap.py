@@ -74,7 +74,7 @@ class ColmapPreparer:
         )  # fmt: skip
         self._step("match", log, on_progress, "exhaustive_matcher", "--database_path", database)
         (distorted / "sparse").mkdir(parents=True)
-        self._step(
+        mapped = self._step(
             "map",
             log,
             on_progress,
@@ -84,8 +84,13 @@ class ColmapPreparer:
             "--output_path", distorted / "sparse",
             # Same tighter tolerance as the Inria conversion script.
             "--Mapper.ba_global_function_tolerance", "0.000001",
+            # COLMAP 4 ends in error when it cannot place any photo: that case is explained
+            # below in words the user can act on.
+            allow_failure=True,
         )  # fmt: skip
         model, placed = self._largest_model(distorted / "sparse")
+        if not mapped and placed == 0 and not _no_starting_pair(log):
+            raise ReconstructionError(f"COLMAP mapper failed; details in {log}")
         if placed < MIN_PLACED_PHOTOS:
             raise ReconstructionError(
                 f"COLMAP could only place {placed} of {len(photos)} photos: take more photos "
@@ -128,14 +133,19 @@ class ColmapPreparer:
         on_progress: Callable[[float], None],
         command: str,
         *args: str | Path,
-    ) -> None:
+        allow_failure: bool = False,
+    ) -> bool:
+        """Runs one COLMAP command; False when it failed and `allow_failure` is set."""
         code = self.runner.run([str(self.colmap), command, *map(str, args)], log)
         if code != 0:
+            if allow_failure:
+                return False
             raise ReconstructionError(
                 f"COLMAP {command} failed (exit code {code}); details in {log}"
             )
         if name is not None:
             on_progress(_PROGRESS[name])
+        return True
 
     def _stand_upright(self, model: Path, images: Path, output: Path, log: Path) -> Path:
         """The model turned so that the scene's real up is COLMAP's up; as is if unknown."""
@@ -167,6 +177,15 @@ class ColmapPreparer:
             if placed > best[1]:
                 best = (model, placed)
         return best
+
+
+def _no_starting_pair(log: Path) -> bool:
+    """COLMAP found no two photos seeing enough of the same things to start from."""
+    try:
+        tail = log.read_text(encoding="utf-8", errors="replace")[-20_000:]
+    except OSError:
+        return False
+    return "No good initial image pair found" in tail or "no initial pair" in tail
 
 
 def _placed_photo_count(images_bin: Path) -> int:

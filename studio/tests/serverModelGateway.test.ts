@@ -21,6 +21,25 @@ describe('ServerModelGateway', () => {
     expect(fetchFn).toHaveBeenCalledWith('http://srv:8000/projects/p1/model', expect.anything());
   });
 
+  it("reads a project's latest generation", async () => {
+    const job = { id: 'j', projectId: 'p1', status: 'running', progress: 0.5, quality: 'fast' };
+    const fetchFn = vi.fn(async () => Response.json(job));
+    expect(await new ServerModelGateway(settings(configured), fetchFn).getJob('p1')).toEqual(job);
+    expect(fetchFn).toHaveBeenCalledWith('http://srv:8000/projects/p1/job', expect.anything());
+  });
+
+  it('gives no generation for a project that never had one', async () => {
+    const fetchFn = vi.fn(async () => Response.json({ detail: 'no job' }, { status: 404 }));
+    expect(await new ServerModelGateway(settings(configured), fetchFn).getJob('p1')).toBeNull();
+  });
+
+  it('still reports other errors when reading a generation', async () => {
+    const fetchFn = vi.fn(async () => Response.json({ detail: 'bad token' }, { status: 401 }));
+    await expect(new ServerModelGateway(settings(configured), fetchFn).getJob('p1')).rejects.toThrow(
+      'bad token',
+    );
+  });
+
   it('asks for the settings when they are missing', async () => {
     const fetchFn = vi.fn();
     const gateway = new ServerModelGateway(settings({ serverUrl: '', apiToken: '' }), fetchFn);

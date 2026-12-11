@@ -1,11 +1,14 @@
+import { JOB_POLL_MS, type Scheduler } from '../offline/projectPresenter';
 import { StatefulPresenter } from '../presenter';
-import type { Project } from '../types';
+import type { Job, Project } from '../types';
 import { isPointCloudOnly, plyVertexCount } from './plyInfo';
 
 /** What the studio needs from the server (through the desktop app's main process). */
 export interface ModelGateway {
   listProjects(): Promise<Project[]>;
   downloadModel(projectId: string): Promise<ArrayBuffer>;
+  /** The project's latest generation, or null if it never had one. */
+  getJob(projectId: string): Promise<Job | null>;
 }
 
 export interface OpenedModel {
@@ -19,6 +22,8 @@ export interface OpenedModel {
 
 export interface ModelsState {
   projects: Project[];
+  /** Latest generation of each project that had one, by project id. */
+  jobs: Record<string, Job>;
   loading: boolean;
   /** Project whose model is being downloaded, or LOCAL_FILE while a file is read. */
   openingId: string | null;
@@ -28,25 +33,108 @@ export interface ModelsState {
 /** `openingId` while a file from the computer is being read. */
 export const LOCAL_FILE = 'local-file';
 
+const timeoutScheduler: Scheduler = (task, ms) => {
+  const handle = setTimeout(task, ms);
+  return () => clearTimeout(handle);
+};
+
+function isActive(job: Job | undefined): boolean {
+  return job?.status === 'queued' || job?.status === 'running';
+}
+
+const QUALITY_NAME = { fast: 'quick preview', final: 'best quality' } as const;
+
+/**
+ * One line about a project's latest generation for the project list, or null when there is
+ * nothing to say (finished, or never generated).
+ */
+export function generationSummary(job: Job | undefined): string | null {
+  if (job === undefined) return null;
+  const quality = QUALITY_NAME[job.quality ?? 'final'];
+  switch (job.status) {
+    case 'queued':
+      return `Generation waiting to start (${quality})`;
+    case 'running':
+      return `Generating (${quality})… ${Math.round(job.progress * 100)}%`;
+    case 'failed':
+      return `Last generation failed${job.error ? `: ${job.error}` : ''}`;
+    default:
+      return null;
+  }
+}
+
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
 
 /** Studio home: the server's projects, and opening one's 3D model. */
 export class ModelsPresenter extends StatefulPresenter<ModelsState> {
-  constructor(private readonly gateway: ModelGateway) {
-    super({ projects: [], loading: false, openingId: null, error: '' });
+  constructor(
+    private readonly gateway: ModelGateway,
+    private readonly schedule: Scheduler = timeoutScheduler,
+  ) {
+    super({ projects: [], jobs: {}, loading: false, openingId: null, error: '' });
   }
 
+  private cancelPoll: (() => void) | null = null;
+
+  /** Loads the projects and their latest generation; follows the running ones. */
   async load(): Promise<void> {
+    this.stopFollowing();
     this.update({ loading: true, error: '' });
     try {
       const projects = await this.gateway.listProjects();
       projects.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      this.update({ projects, loading: false });
+      const jobs = await this.fetchJobs(projects.map((p) => p.id));
+      this.update({ projects, jobs, loading: false });
     } catch (error) {
       this.update({ loading: false, error: messageOf(error, 'Could not load the projects') });
+      return;
     }
+    this.followRunning();
+  }
+
+  /** Stops checking the running generations (the next load starts again). */
+  stopFollowing(): void {
+    this.cancelPoll?.();
+    this.cancelPoll = null;
+  }
+
+  private followRunning(): void {
+    const running = Object.values(this.getState().jobs).filter(isActive);
+    if (running.length === 0) return;
+    this.cancelPoll = this.schedule(() => {
+      this.cancelPoll = null;
+      void this.checkRunning(running.map((job) => job.projectId));
+    }, JOB_POLL_MS);
+  }
+
+  private async checkRunning(projectIds: string[]): Promise<void> {
+    const updated = await this.fetchJobs(projectIds);
+    const jobs = { ...this.getState().jobs, ...updated };
+    this.update({ jobs });
+    // A generation that ended changes the project (its model is ready, or still missing).
+    if (projectIds.some((id) => updated[id] !== undefined && !isActive(updated[id]))) {
+      await this.load();
+      return;
+    }
+    this.followRunning();
+  }
+
+  /** Latest generation per project; a project whose status cannot be read is left out. */
+  private async fetchJobs(projectIds: string[]): Promise<Record<string, Job>> {
+    const results = await Promise.all(
+      projectIds.map(async (id) => {
+        try {
+          return await this.gateway.getJob(id);
+        } catch {
+          return null; // the list stays usable even if one status cannot be read
+        }
+      }),
+    );
+    const jobs: Record<string, Job> = {};
+    for (const job of results) if (job !== null) jobs[job.projectId] = job;
+    return jobs;
   }
 
   /** Downloads and checks the model; null (with a message) when there is nothing to show. */
