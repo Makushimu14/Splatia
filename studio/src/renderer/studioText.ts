@@ -1,4 +1,4 @@
-import { localized } from '@splatia/core';
+import { localized, type ThemeChoice } from '@splatia/core';
 
 /** Texts of the studio's screens, in every language. */
 export interface StudioText {
@@ -29,6 +29,8 @@ export interface StudioText {
   accessToken: string;
   testConnection: string;
   save: string;
+  appearance: string;
+  themeChoice: Record<ThemeChoice, string>;
 }
 
 const en: StudioText = {
@@ -57,6 +59,8 @@ const en: StudioText = {
   accessToken: 'Access token',
   testConnection: 'Test connection',
   save: 'Save',
+  appearance: 'Appearance',
+  themeChoice: { system: 'Automatic', light: 'Light', dark: 'Dark' },
 };
 
 /** French typography: a no-break space before ":". */
@@ -88,6 +92,8 @@ const fr: StudioText = {
   accessToken: 'Jeton d’accès',
   testConnection: 'Tester la connexion',
   save: 'Enregistrer',
+  appearance: 'Apparence',
+  themeChoice: { system: 'Automatique', light: 'Clair', dark: 'Sombre' },
 };
 
 /** The studio's texts in the language chosen at start-up. */

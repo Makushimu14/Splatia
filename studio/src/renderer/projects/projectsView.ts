@@ -27,7 +27,8 @@ function generationLine(job: Job | undefined): string {
   if (job.status === 'failed') return `<span class="error">${escapeHtml(summary)}</span>`;
   const percent = Math.round(job.progress * 100);
   return `<span class="generation">${escapeHtml(summary)}</span>
-    <progress max="100" value="${percent}" aria-label="${escapeHtml(summary)}"></progress>`;
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+      aria-valuenow="${percent}" aria-label="${escapeHtml(summary)}"><span style="width: ${percent}%"></span></div>`;
 }
 
 /** Thin DOM binding: the server's projects, each openable in the 3D view. */
