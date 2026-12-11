@@ -12,4 +12,5 @@ export * from './settingsPresenter';
 export * from './settingsRepository';
 export * from './studio/modelsPresenter';
 export * from './studio/plyInfo';
+export * from './studio/plyStart';
 export * from './types';

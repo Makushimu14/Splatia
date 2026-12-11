@@ -1,6 +1,6 @@
 import { StatefulPresenter } from '../presenter';
 import type { Project } from '../types';
-import { plyVertexCount } from './plyInfo';
+import { isPointCloudOnly, plyVertexCount } from './plyInfo';
 
 /** What the studio needs from the server (through the desktop app's main process). */
 export interface ModelGateway {
@@ -9,18 +9,24 @@ export interface ModelGateway {
 }
 
 export interface OpenedModel {
-  project: Project;
+  /** What the viewer shows as the model's name: the project, or the file. */
+  title: string;
   bytes: ArrayBuffer;
   splatCount: number;
+  /** Only coloured points (e.g. COLMAP's input.ply), not a trained model. */
+  pointCloudOnly: boolean;
 }
 
 export interface ModelsState {
   projects: Project[];
   loading: boolean;
-  /** Project whose model is being downloaded. */
+  /** Project whose model is being downloaded, or LOCAL_FILE while a file is read. */
   openingId: string | null;
   error: string;
 }
+
+/** `openingId` while a file from the computer is being read. */
+export const LOCAL_FILE = 'local-file';
 
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
@@ -53,23 +59,52 @@ export class ModelsPresenter extends StatefulPresenter<ModelsState> {
     this.update({ openingId: project.id, error: '' });
     try {
       const bytes = await this.gateway.downloadModel(project.id);
-      const splatCount = plyVertexCount(bytes);
-      if (splatCount === null) {
-        this.update({ error: `The model of "${project.name}" is not a PLY file.` });
-        return null;
-      }
-      if (splatCount === 0) {
-        this.update({
-          error: `The model of "${project.name}" is empty (made by an older test server): generate it again.`,
-        });
-        return null;
-      }
-      return { project, bytes, splatCount };
+      return this.check(project.name, bytes, {
+        notPly: `The model of "${project.name}" is not a PLY file.`,
+        empty: `The model of "${project.name}" is empty (made by an older test server): generate it again.`,
+      });
     } catch (error) {
       this.update({ error: messageOf(error, 'Could not download the model') });
       return null;
     } finally {
       this.update({ openingId: null });
     }
+  }
+
+  /**
+   * Opens a model file from the computer (for example one trained by hand).
+   * `read` gives its bytes; it is only called once nothing else is being opened.
+   */
+  async openFile(fileName: string, read: () => Promise<ArrayBuffer>): Promise<OpenedModel | null> {
+    if (this.getState().openingId !== null) return null;
+    if (!/\.ply$/i.test(fileName)) {
+      this.update({ error: `"${fileName}" is not a .ply file.` });
+      return null;
+    }
+    this.update({ openingId: LOCAL_FILE, error: '' });
+    try {
+      return this.check(fileName, await read(), {
+        notPly: `"${fileName}" is not a valid PLY file.`,
+        empty: `"${fileName}" contains no splats.`,
+      });
+    } catch (error) {
+      this.update({ error: messageOf(error, `Could not read "${fileName}"`) });
+      return null;
+    } finally {
+      this.update({ openingId: null });
+    }
+  }
+
+  private check(
+    title: string,
+    bytes: ArrayBuffer,
+    messages: { notPly: string; empty: string },
+  ): OpenedModel | null {
+    const splatCount = plyVertexCount(bytes);
+    if (splatCount === null || splatCount === 0) {
+      this.update({ error: splatCount === null ? messages.notPly : messages.empty });
+      return null;
+    }
+    return { title, bytes, splatCount, pointCloudOnly: isPointCloudOnly(bytes) };
   }
 }

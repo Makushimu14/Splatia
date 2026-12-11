@@ -59,7 +59,7 @@ function closeViewer(): void {
 
 async function openViewer(model: OpenedModel): Promise<void> {
   viewerBox.hidden = false;
-  viewerTitle.textContent = `${model.project.name} · loading ${model.splatCount.toLocaleString()} splats…`;
+  viewerTitle.textContent = `${model.title} · loading ${model.splatCount.toLocaleString()} splats…`;
   viewerHelp.textContent = HELP_UNLOCKED;
   viewer = new SplatViewer(root.querySelector<HTMLCanvasElement>('#viewer-canvas')!);
   viewer.onLockChange((locked) => {
@@ -67,9 +67,11 @@ async function openViewer(model: OpenedModel): Promise<void> {
   });
   try {
     await viewer.show(model);
-    viewerTitle.textContent = `${model.project.name} · ${model.splatCount.toLocaleString()} splats`;
+    viewerTitle.textContent = model.pointCloudOnly
+      ? `${model.title} · ${model.splatCount.toLocaleString()} points · point cloud, not a trained model`
+      : `${model.title} · ${model.splatCount.toLocaleString()} splats`;
   } catch (error) {
-    viewerTitle.textContent = `${model.project.name} · could not display the model: ${
+    viewerTitle.textContent = `${model.title} · could not display the model: ${
       error instanceof Error ? error.message : String(error)
     }`;
   }

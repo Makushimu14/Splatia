@@ -1,8 +1,8 @@
 import { SparkRenderer, SplatMesh } from '@sparkjsdev/spark';
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
-import type { OpenedModel } from '@splatia/core';
-import { NO_KEYS, actionForKey, displacement, yawOf, type MoveKeys } from './firstPersonMotion';
+import { measurePly, type OpenedModel } from '@splatia/core';
+import { NO_KEYS, actionForKey, displacement, startPosition, yawOf, type MoveKeys } from './firstPersonMotion';
 
 /** Full-window 3D view of a model, walked through with the mouse and keyboard. */
 export class SplatViewer {
@@ -43,7 +43,9 @@ export class SplatViewer {
     this.scene.add(mesh);
     this.mesh = mesh;
     await mesh.initialized;
-    this.camera.position.set(0, 0, 0);
+    // Real scenes rarely have anything sensible at the origin: start near their centre.
+    const start = startPosition(measurePly(model.bytes));
+    this.camera.position.set(start.x, start.y, start.z);
     this.camera.rotation.set(0, 0, 0);
   }
 
