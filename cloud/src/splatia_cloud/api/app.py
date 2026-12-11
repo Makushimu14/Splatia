@@ -180,6 +180,15 @@ def create_app(
         # The media type follows the stored extension (.jpg / .png).
         return FileResponse(services.projects.photo_file(project_id, photo_id))
 
+    @app.delete(
+        "/projects/{project_id}/photos/{photo_id}",
+        dependencies=auth,
+        status_code=status.HTTP_204_NO_CONTENT,
+    )
+    def delete_photo(project_id: str, photo_id: str) -> Response:
+        services.projects.delete_photo(project_id, photo_id)
+        return Response(status_code=status.HTTP_204_NO_CONTENT)
+
     @app.get("/projects/{project_id}/photos/{photo_id}/thumbnail", dependencies=auth)
     def download_thumbnail(project_id: str, photo_id: str) -> FileResponse:
         return FileResponse(

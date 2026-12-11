@@ -21,6 +21,7 @@ interface PhotoRow {
   remote_id: string | null;
   error: string | null;
   created_at: string;
+  source_key: string | null;
 }
 
 function toProject(row: ProjectRow): LocalProject {
@@ -42,6 +43,7 @@ function toPhoto(row: PhotoRow): LocalPhoto {
     remoteId: row.remote_id,
     error: row.error,
     createdAt: row.created_at,
+    sourceKey: row.source_key,
   };
 }
 
@@ -92,8 +94,8 @@ export class SqliteLocalStore implements LocalStore {
     const loc = photo.location;
     await this.db.runAsync(
       `INSERT INTO photos (local_id, project_local_id, file_name, mime_type, local_uri,
-         latitude, longitude, altitude, status, remote_id, error, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         latitude, longitude, altitude, status, remote_id, error, created_at, source_key)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (local_id) DO UPDATE SET
          local_uri = excluded.local_uri, status = excluded.status,
          remote_id = excluded.remote_id, error = excluded.error`,
@@ -110,7 +112,12 @@ export class SqliteLocalStore implements LocalStore {
         photo.remoteId,
         photo.error,
         photo.createdAt,
+        photo.sourceKey ?? null,
       ],
     );
+  }
+
+  async deletePhoto(localId: string): Promise<void> {
+    await this.db.runAsync('DELETE FROM photos WHERE local_id = ?', [localId]);
   }
 }

@@ -183,6 +183,72 @@ describe('ProjectPresenter', () => {
     expect(unconfigured.getState().error).toMatch(/Settings/);
   });
 
+  it('leaves out photos the project already has, and says so', async () => {
+    const presenter = makePresenter();
+    await presenter.addPhotos([{ ...picked('a.jpg'), sourceKey: 'k1' }]);
+    await presenter.addPhotos([
+      { ...picked('a-again.jpg'), sourceKey: 'k1' },
+      { ...picked('b.jpg'), sourceKey: 'k2' },
+    ]);
+    const { photos, message } = presenter.getState();
+    expect(photos.map((p) => p.fileName)).toEqual(['a.jpg', 'b.jpg']);
+    expect(photos[0]?.sourceKey).toBe('k1');
+    expect(message).toBe(
+      '1 photo saved on the phone, ready to send\n1 photo already in the project, not added again: a-again.jpg',
+    );
+  });
+
+  it('reports progress while adding, then clears it', async () => {
+    const presenter = makePresenter();
+    const seen: string[] = [];
+    presenter.subscribe((s) => {
+      if (s.adding) seen.push(`${s.adding.done}/${s.adding.total}`);
+    });
+    await presenter.addPhotos([picked('a.jpg'), picked('b.jpg'), picked('c.jpg')]);
+    expect([...new Set(seen)]).toEqual(['0/3', '1/3', '2/3', '3/3']);
+    expect(presenter.getState()).toMatchObject({ adding: null, busy: false });
+  });
+
+  it('shows the preparation from the moment the picker opens', async () => {
+    const presenter = makePresenter();
+    let release: (batch: { photos: PickedPhoto[]; skipped: string[] }) => void = () => {};
+    const done = presenter.pickAndAdd(() => new Promise((resolve) => (release = resolve)));
+    expect(presenter.getState()).toMatchObject({ busy: true, adding: { done: 0, total: 0 } });
+    release({ photos: [picked('a.jpg')], skipped: [] });
+    await done;
+    expect(presenter.getState()).toMatchObject({ busy: false, adding: null });
+    expect(presenter.getState().photos).toHaveLength(1);
+  });
+
+  it('a cancelled or failed pick leaves everything as it was', async () => {
+    const presenter = makePresenter();
+    await presenter.pickAndAdd(async () => ({ photos: [], skipped: [] }));
+    expect(presenter.getState()).toMatchObject({ busy: false, adding: null, message: '', error: '' });
+    await presenter.pickAndAdd(async () => {
+      throw new Error('No access to the photos');
+    });
+    expect(presenter.getState()).toMatchObject({ busy: false, adding: null, error: 'No access to the photos' });
+  });
+
+  it('deletes a photo and refreshes the list', async () => {
+    const presenter = makePresenter();
+    await presenter.addPhotos([picked('a.jpg'), picked('b.jpg')]);
+    const [first] = presenter.getState().photos;
+    await presenter.deletePhoto(first!.localId);
+    expect(presenter.getState().photos.map((p) => p.fileName)).toEqual(['b.jpg']);
+    expect(presenter.getState().busy).toBe(false);
+  });
+
+  it('explains why a sent photo could not be deleted', async () => {
+    const presenter = makePresenter();
+    await presenter.addPhotos([picked('a.jpg')]);
+    await presenter.sendWaiting();
+    server.offline = true;
+    await presenter.deletePhoto(presenter.getState().photos[0]!.localId);
+    expect(presenter.getState().photos).toHaveLength(1);
+    expect(presenter.getState().error).toContain('Cannot reach the server');
+  });
+
   describe('following the generation', () => {
     type Task = { run: () => void; ms: number; cancelled: boolean };
     let tasks: Task[];

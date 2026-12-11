@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { PhotoSyncStatus, ProjectPresenter } from '@splatia/core';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import type { AddProgress, LocalPhoto, PhotoSyncStatus, ProjectPresenter } from '@splatia/core';
 import type { PhotoPicker } from '../../media/photoPicker';
 import { Button, colors } from '../../ui/components';
 import { usePresenter } from '../usePresenter';
@@ -22,6 +22,10 @@ const STATUS_LABEL: Record<PhotoSyncStatus, string> = {
 
 export type { RemotePhotoSource };
 
+function addingLabel({ done, total }: AddProgress): string {
+  return total === 0 ? 'Preparing the photos…' : `Adding photos… ${done} / ${total}`;
+}
+
 export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props) {
   const state = usePresenter(presenter);
 
@@ -37,9 +41,12 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
   const gpsCount = state.photos.filter((p) => p.location !== null).length;
   const remoteProjectId = state.project?.remoteId ?? null;
 
-  async function choosePhotos() {
-    const { photos, skipped } = await picker.pick();
-    if (photos.length > 0 || skipped.length > 0) await presenter.addPhotos(photos, skipped);
+  function confirmDelete(photo: LocalPhoto) {
+    const where = photo.status === 'uploaded' ? 'from this phone and the server' : 'from this phone';
+    Alert.alert(`Delete ${photo.fileName}?`, `The photo will be removed ${where}.`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Delete', style: 'destructive', onPress: () => void presenter.deletePhoto(photo.localId) },
+    ]);
   }
 
   return (
@@ -47,8 +54,21 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
       <Button label="‹ Projects" onPress={onBack} secondary />
       <Text style={styles.title}>{state.project?.name ?? ''}</Text>
 
-      <Button label="Add photos" onPress={() => void choosePhotos()} disabled={state.busy} />
-      <Text style={styles.muted}>Photos are kept on the phone until they are sent: no network needed here.</Text>
+      <Button
+        label="Add photos"
+        onPress={() => void presenter.pickAndAdd(() => picker.pick())}
+        disabled={state.busy}
+      />
+      {state.adding && (
+        <View style={styles.adding} accessibilityLiveRegion="polite">
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.addingText}>{addingLabel(state.adding)}</Text>
+        </View>
+      )}
+      <Text style={styles.muted}>
+        Photos are kept on the phone until they are sent: no network needed here. Long press a
+        photo to delete it.
+      </Text>
 
       {state.photos.length > 0 && (
         <Text style={styles.muted}>
@@ -58,7 +78,13 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
 
       {state.photos.map((photo) => {
         return (
-          <View key={photo.localId} style={styles.item}>
+          <Pressable
+            key={photo.localId}
+            style={styles.item}
+            onLongPress={() => confirmDelete(photo)}
+            disabled={state.busy}
+            accessibilityHint="Long press to delete"
+          >
             <FallbackImage
               // A new key restarts the attempts when the photo's sources change (sent, settings).
               key={`${photo.localUri ?? ''}|${remoteProjectId ?? ''}|${photo.remoteId ?? ''}`}
@@ -75,7 +101,7 @@ export function ProjectScreen({ presenter, picker, remotePhoto, onBack }: Props)
                 {photo.status === 'failed' && photo.error ? ` — ${photo.error}` : ''}
               </Text>
             </View>
-          </View>
+          </Pressable>
         );
       })}
 
@@ -109,6 +135,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, fontWeight: '600', color: colors.text },
   muted: { color: colors.muted },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  adding: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  addingText: { color: colors.text },
   thumb: { width: 56, height: 56, borderRadius: 6 },
   noThumb: { backgroundColor: colors.border },
   itemText: { flex: 1, gap: 2 },

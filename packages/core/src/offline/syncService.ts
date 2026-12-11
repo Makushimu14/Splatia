@@ -4,7 +4,7 @@ import type { LocalPhoto, LocalProject, LocalStore, PhotoFileStore } from './mod
 
 export type SyncApi = Pick<
   ApiClient,
-  'createProject' | 'deleteProject' | 'listProjects' | 'listPhotos' | 'uploadPhoto'
+  'createProject' | 'deleteProject' | 'deletePhoto' | 'listProjects' | 'listPhotos' | 'uploadPhoto'
 >;
 
 /** Returns the API client, or null while the server is not configured. */
@@ -94,6 +94,26 @@ export class SyncService {
       if (photo.localUri !== null) await this.files.remove(photo.localUri);
     }
     await this.store.deleteProject(projectLocalId);
+  }
+
+  /**
+   * Removes one photo. A photo already sent is deleted on the server first, which needs the
+   * network; one still waiting only lives on the phone.
+   */
+  async deletePhoto(projectLocalId: string, photoLocalId: string): Promise<void> {
+    const photo = (await this.store.listPhotos(projectLocalId)).find((p) => p.localId === photoLocalId);
+    if (photo === undefined) return;
+    const project = await this.store.getProject(projectLocalId);
+    if (photo.remoteId !== null && project?.remoteId != null) {
+      try {
+        await this.requireApi().deletePhoto(project.remoteId, photo.remoteId);
+      } catch (error) {
+        // Already gone on the server (deleted from another phone): finish here.
+        if (!(error instanceof ApiError && error.status === 404)) throw error;
+      }
+    }
+    if (photo.localUri !== null) await this.files.remove(photo.localUri);
+    await this.store.deletePhoto(photoLocalId);
   }
 
   private async uploadOne(api: SyncApi, remoteProjectId: string, photo: LocalPhoto): Promise<boolean> {

@@ -4,6 +4,11 @@ import type { GeoPoint, PhotoFile } from '../types';
 export interface PickedPhoto {
   file: PhotoFile;
   location: GeoPoint | null;
+  /**
+   * Identifies the original in the phone's photo library (its asset id, or else its name
+   * and size), so the same photo picked twice is noticed. Null when unknown.
+   */
+  sourceKey?: string | null;
 }
 
 /**
@@ -33,6 +38,8 @@ export interface LocalPhoto {
   remoteId: string | null;
   error: string | null;
   createdAt: string;
+  /** See PickedPhoto.sourceKey; absent for photos added by older versions or from the server. */
+  sourceKey?: string | null;
 }
 
 /** Port: the phone's database (SQLite on mobile, in memory in tests). */
@@ -46,6 +53,8 @@ export interface LocalStore {
   listPhotos(projectLocalId: string): Promise<LocalPhoto[]>;
   /** Inserts or replaces. */
   savePhoto(photo: LocalPhoto): Promise<void>;
+  /** Does nothing if the photo is already gone. */
+  deletePhoto(localId: string): Promise<void>;
 }
 
 /** Port: where the app keeps its own copy of a photo until it is uploaded. */

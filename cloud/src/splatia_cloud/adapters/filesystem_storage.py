@@ -43,5 +43,9 @@ class LocalFileStorage:
         # Keep the photo's extension in the name: "a.jpg" and "a.png" get their own thumbnail.
         return self._project_dir(project_id) / "thumbnails" / f"{photo_filename}.jpg"
 
+    def delete_photo(self, project_id: str, photo_filename: str) -> None:
+        self.photo_path(project_id, photo_filename).unlink(missing_ok=True)
+        self.thumbnail_path(project_id, photo_filename).unlink(missing_ok=True)
+
     def delete_project(self, project_id: str) -> None:
         shutil.rmtree(self._project_dir(project_id), ignore_errors=True)

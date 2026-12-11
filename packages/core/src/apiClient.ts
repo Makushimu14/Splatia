@@ -80,6 +80,11 @@ export class ApiClient {
     };
   }
 
+  deletePhoto(projectId: string, photoId: string): Promise<void> {
+    const path = `/projects/${encodeURIComponent(projectId)}/photos/${encodeURIComponent(photoId)}`;
+    return this.request<void>('DELETE', path);
+  }
+
   deleteProject(projectId: string): Promise<void> {
     return this.request<void>('DELETE', `/projects/${encodeURIComponent(projectId)}`);
   }
