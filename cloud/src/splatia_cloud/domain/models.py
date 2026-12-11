@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from splatia_cloud.domain.errors import ValidationError
+from splatia_cloud.domain.messages import Message
 
 MAX_PROJECT_NAME_LENGTH = 120
 _CLIENT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -14,7 +15,7 @@ _CLIENT_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 def validate_client_id(client_id: str | None) -> None:
     """Identifier chosen by the app so that a retry does not create a duplicate."""
     if client_id is not None and _CLIENT_ID.fullmatch(client_id) is None:
-        raise ValidationError("clientId must be 1 to 64 letters, digits, '-' or '_'")
+        raise ValidationError("invalid_client_id")
 
 
 @dataclass(frozen=True)
@@ -27,9 +28,9 @@ class GeoPoint:
 
     def __post_init__(self) -> None:
         if not -90 <= self.latitude <= 90:
-            raise ValidationError("latitude must be between -90 and 90")
+            raise ValidationError("latitude_range")
         if not -180 <= self.longitude <= 180:
-            raise ValidationError("longitude must be between -180 and 180")
+            raise ValidationError("longitude_range")
 
 
 @dataclass(frozen=True)
@@ -55,9 +56,9 @@ class Project:
         validate_client_id(self.client_id)
         name = self.name.strip()
         if not name:
-            raise ValidationError("project name must not be empty")
+            raise ValidationError("empty_project_name")
         if len(name) > MAX_PROJECT_NAME_LENGTH:
-            raise ValidationError(f"project name is longer than {MAX_PROJECT_NAME_LENGTH}")
+            raise ValidationError("project_name_too_long", max=MAX_PROJECT_NAME_LENGTH)
         object.__setattr__(self, "name", name)
 
 
@@ -85,7 +86,7 @@ class Job:
     project_id: str
     status: JobStatus = JobStatus.QUEUED
     progress: float = 0.0
-    error: str | None = None
+    error: Message | None = None
     quality: Quality = Quality.FINAL
 
     def start(self) -> Job:
@@ -97,5 +98,5 @@ class Job:
     def succeed(self) -> Job:
         return replace(self, status=JobStatus.SUCCEEDED, progress=1.0, error=None)
 
-    def fail(self, error: str) -> Job:
+    def fail(self, error: Message) -> Job:
         return replace(self, status=JobStatus.FAILED, error=error)

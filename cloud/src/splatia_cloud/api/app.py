@@ -41,10 +41,28 @@ from splatia_cloud.application.ports import ReconstructionPipeline
 from splatia_cloud.application.services import ProjectService, ReconstructionService
 from splatia_cloud.application.worker import JobWorker
 from splatia_cloud.config import Settings
-from splatia_cloud.domain.errors import ConflictError, NotFoundError, ValidationError
+from splatia_cloud.domain.errors import (
+    ConflictError,
+    DomainError,
+    NotFoundError,
+    ValidationError,
+)
+from splatia_cloud.domain.messages import Locale, message, pick_locale
 from splatia_cloud.domain.models import GeoPoint, Quality
 
 _bearer = HTTPBearer(auto_error=False)
+
+
+def locale_of(request: Request) -> Locale:
+    """The app's language (sent as Accept-Language) for the messages of this answer."""
+    return pick_locale(request.headers.get("accept-language"))
+
+
+AskedLocale = Annotated[Locale, Depends(locale_of)]
+
+
+def explained(request: Request, exc: DomainError, code: int) -> JSONResponse:
+    return JSONResponse({"detail": exc.message.render(locale_of(request))}, code)
 
 
 @dataclass(frozen=True)
@@ -73,11 +91,15 @@ def create_app(
     )
 
     def require_token(
+        request: Request,
         credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     ) -> None:
         provided = credentials.credentials if credentials else ""
         if not secrets.compare_digest(provided.encode(), settings.api_token.encode()):
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid or missing token")
+            raise HTTPException(
+                status.HTTP_401_UNAUTHORIZED,
+                message("invalid_token").render(locale_of(request)),
+            )
 
     worker = JobWorker(services.reconstruction)
 
@@ -97,16 +119,16 @@ def create_app(
     auth = [Depends(require_token)]
 
     @app.exception_handler(NotFoundError)
-    async def _not_found(_: Request, exc: NotFoundError) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status.HTTP_404_NOT_FOUND)
+    async def _not_found(request: Request, exc: NotFoundError) -> JSONResponse:
+        return explained(request, exc, status.HTTP_404_NOT_FOUND)
 
     @app.exception_handler(ConflictError)
-    async def _conflict(_: Request, exc: ConflictError) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, status.HTTP_409_CONFLICT)
+    async def _conflict(request: Request, exc: ConflictError) -> JSONResponse:
+        return explained(request, exc, status.HTTP_409_CONFLICT)
 
     @app.exception_handler(ValidationError)
-    async def _invalid(_: Request, exc: ValidationError) -> JSONResponse:
-        return JSONResponse({"detail": str(exc)}, 422)
+    async def _invalid(request: Request, exc: ValidationError) -> JSONResponse:
+        return explained(request, exc, 422)
 
     def project_out(project_id: str) -> ProjectOut:
         project = services.projects.get(project_id)
@@ -165,7 +187,7 @@ def create_app(
         client_id: Annotated[str | None, Form(alias="clientId")] = None,
     ) -> PhotoOut:
         if (latitude is None) != (longitude is None):
-            raise ValidationError("latitude and longitude must be provided together")
+            raise ValidationError("coordinates_together")
         location = (
             GeoPoint(latitude, longitude, altitude)
             if latitude is not None and longitude is not None
@@ -211,14 +233,14 @@ def create_app(
         response_model=JobOut,
         status_code=status.HTTP_202_ACCEPTED,
     )
-    def start_job(project_id: str, body: JobCreate | None = None) -> JobOut:
+    def start_job(project_id: str, locale: AskedLocale, body: JobCreate | None = None) -> JobOut:
         # The job is only queued here; the worker picks it up. No body: final quality.
         quality = body.quality if body is not None else Quality.FINAL
-        return JobOut.build(services.reconstruction.request(project_id, quality))
+        return JobOut.build(services.reconstruction.request(project_id, quality), locale)
 
     @app.get("/projects/{project_id}/job", dependencies=auth, response_model=JobOut)
-    def get_job(project_id: str) -> JobOut:
-        return JobOut.build(services.reconstruction.latest(project_id))
+    def get_job(project_id: str, locale: AskedLocale) -> JobOut:
+        return JobOut.build(services.reconstruction.latest(project_id), locale)
 
     @app.get("/projects/{project_id}/model", dependencies=auth)
     def download_model(project_id: str) -> FileResponse:

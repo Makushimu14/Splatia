@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
+from splatia_cloud.domain.messages import Message
 from splatia_cloud.domain.models import GeoPoint, Job, JobStatus, Photo, Project, Quality
 
 _SCHEMA = """
@@ -186,7 +187,7 @@ class SqliteJobRepository:
             if existing:
                 conn.execute(
                     "UPDATE jobs SET status = ?, progress = ?, error = ? WHERE id = ?",
-                    (job.status.value, job.progress, job.error, job.id),
+                    (job.status.value, job.progress, _stored(job.error), job.id),
                 )
                 return
             next_seq = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM jobs").fetchone()[0]
@@ -198,7 +199,7 @@ class SqliteJobRepository:
                     job.project_id,
                     job.status.value,
                     job.progress,
-                    job.error,
+                    _stored(job.error),
                     next_seq,
                     job.quality.value,
                 ),
@@ -245,6 +246,10 @@ class SqliteJobRepository:
             project_id=row["project_id"],
             status=JobStatus(row["status"]),
             progress=row["progress"],
-            error=row["error"],
+            error=None if row["error"] is None else Message.from_stored(row["error"]),
             quality=Quality(row["quality"]),
         )
+
+
+def _stored(error: Message | None) -> str | None:
+    return None if error is None else error.to_stored()

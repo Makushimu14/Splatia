@@ -69,22 +69,19 @@ class GaussianSplattingTrainer:
             on_output=follow,
         )
         if code != 0:
-            raise ReconstructionError(self._failure(code, log))
+            raise self._failure(code, log)
         model = output_dir / "point_cloud" / f"iteration_{n}" / "point_cloud.ply"
         if not model.is_file():
-            raise ReconstructionError(f"Training ended without a model; details in {log}")
+            raise ReconstructionError("training_no_model", log=str(log))
         on_progress(1.0)
         return model
 
     @staticmethod
-    def _failure(code: int, log: Path) -> str:
+    def _failure(code: int, log: Path) -> ReconstructionError:
         try:
             tail = log.read_text(encoding="utf-8", errors="replace")[-4000:]
         except OSError:
             tail = ""
         if "out of memory" in tail.lower():
-            return (
-                "The graphics card ran out of memory during training: try with fewer photos "
-                f"or lower SPLATIA_GS_ITERATIONS; details in {log}"
-            )
-        return f"Training failed (exit code {code}); details in {log}"
+            return ReconstructionError("gpu_out_of_memory", log=str(log))
+        return ReconstructionError("training_failed", code=code, log=str(log))

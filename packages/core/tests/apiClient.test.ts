@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { ApiClient, ApiError } from '../src/apiClient';
+import { setLocale } from '../src/i18n/locale';
 import { fakeFetch, json } from './helpers';
 
 const settings = { serverUrl: 'http://srv:8000', apiToken: 'secret' };
 
 describe('ApiClient', () => {
+  afterEach(() => setLocale('en'));
+
   it('does not send the token to /health', async () => {
     const { fetch, calls } = fakeFetch({
       'GET /health': () => json({ status: 'ok', version: '0.1.0' }),
@@ -12,6 +15,15 @@ describe('ApiClient', () => {
     const health = await new ApiClient(settings, fetch).getHealth();
     expect(health.version).toBe('0.1.0');
     expect(calls[0]?.init?.headers).not.toHaveProperty('Authorization');
+  });
+
+  it('asks the server for its messages in the app’s language', async () => {
+    const { fetch, calls } = fakeFetch({ 'GET /projects': () => json([]) });
+    await new ApiClient(settings, fetch).listProjects();
+    expect(calls[0]?.init?.headers).toMatchObject({ 'Accept-Language': 'en' });
+    setLocale('fr');
+    await new ApiClient(settings, fetch).listProjects();
+    expect(calls[1]?.init?.headers).toMatchObject({ 'Accept-Language': 'fr' });
   });
 
   it('sends the bearer token on authenticated calls', async () => {

@@ -5,6 +5,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
+from splatia_cloud.domain.messages import Locale
 from splatia_cloud.domain.models import GeoPoint, Job, Photo, Project, Quality
 
 
@@ -83,12 +84,12 @@ class JobOut(ApiModel):
     quality: Quality = Quality.FINAL
 
     @classmethod
-    def build(cls, job: Job) -> JobOut:
+    def build(cls, job: Job, locale: Locale = "en") -> JobOut:
         return cls(
             id=job.id,
             project_id=job.project_id,
             status=job.status.value,
             progress=job.progress,
-            error=job.error,
+            error=None if job.error is None else job.error.render(locale),
             quality=job.quality,
         )

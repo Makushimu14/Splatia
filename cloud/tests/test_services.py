@@ -77,7 +77,9 @@ def test_job_failure_is_recorded(env: Env) -> None:
     _add_photos(env, project.id)
     job = env.reconstruction.execute(env.reconstruction.request(project.id))
     assert job.status is JobStatus.FAILED
-    assert job.error == "cuda out of memory"
+    # An unexpected failure keeps its own words, introduced in the app's language.
+    assert job.error is not None
+    assert job.error.render() == "Generation failed: cuda out of memory"
 
 
 def test_second_job_refused_while_active(env: Env) -> None:

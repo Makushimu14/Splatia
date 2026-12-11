@@ -20,6 +20,7 @@ from splatia_cloud.adapters.reconstruction.upright import (
     scene_up,
     similarity_file_text,
 )
+from splatia_cloud.domain.messages import ExplainedError
 from splatia_cloud.domain.models import Photo
 
 MIN_PLACED_PHOTOS = 3
@@ -28,7 +29,7 @@ MIN_PLACED_PHOTOS = 3
 _PROGRESS = {"extract": 0.15, "match": 0.35, "map": 0.85, "undistort": 1.0}
 
 
-class ReconstructionError(Exception):
+class ReconstructionError(ExplainedError):
     """A failure explained in words the user can act on (shown on the phone)."""
 
 
@@ -90,12 +91,9 @@ class ColmapPreparer:
         )  # fmt: skip
         model, placed = self._largest_model(distorted / "sparse")
         if not mapped and placed == 0 and not _no_starting_pair(log):
-            raise ReconstructionError(f"COLMAP mapper failed; details in {log}")
+            raise ReconstructionError("colmap_mapper_failed", log=str(log))
         if placed < MIN_PLACED_PHOTOS:
-            raise ReconstructionError(
-                f"COLMAP could only place {placed} of {len(photos)} photos: take more photos "
-                "with plenty of overlap (each part of the scene seen from several angles)."
-            )
+            raise ReconstructionError("too_few_placed", placed=placed, total=len(photos))
         model = self._stand_upright(model, images, distorted / "upright", log)
         self._step(
             "undistort",
@@ -140,9 +138,7 @@ class ColmapPreparer:
         if code != 0:
             if allow_failure:
                 return False
-            raise ReconstructionError(
-                f"COLMAP {command} failed (exit code {code}); details in {log}"
-            )
+            raise ReconstructionError("colmap_failed", command=command, code=code, log=str(log))
         if name is not None:
             on_progress(_PROGRESS[name])
         return True
