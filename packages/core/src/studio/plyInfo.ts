@@ -10,3 +10,15 @@ export function plyVertexCount(bytes: ArrayBuffer): number | null {
   const match = /^element vertex (\d+)\s*$/m.exec(head.slice(0, end));
   return match ? Number(match[1]) : null;
 }
+
+/**
+ * True when the PLY only holds coloured points (like COLMAP's `input.ply`), not trained
+ * gaussian splats: those always have an opacity and a size (scale) per splat.
+ */
+export function isPointCloudOnly(bytes: ArrayBuffer): boolean {
+  const head = new TextDecoder('latin1').decode(bytes.slice(0, 8192));
+  const end = head.indexOf('end_header');
+  const header = end === -1 ? head : head.slice(0, end);
+  const has = (name: string) => new RegExp(`^property \\S+ ${name}\\s*$`, 'm').test(header);
+  return !(has('opacity') && has('scale_0'));
+}

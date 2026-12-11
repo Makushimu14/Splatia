@@ -1,4 +1,4 @@
-import type { ModelsPresenter, ModelsState, OpenedModel, Project } from '@splatia/core';
+import { LOCAL_FILE, type ModelsPresenter, type ModelsState, type OpenedModel, type Project } from '@splatia/core';
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -19,7 +19,11 @@ export function mountProjectsView(
     <section class="panel">
       <div class="panel-head">
         <h1>Projects</h1>
-        <button type="button" id="refresh-btn" class="secondary">Refresh</button>
+        <div class="actions">
+          <button type="button" id="open-file-btn" class="secondary">Open a file…</button>
+          <button type="button" id="refresh-btn" class="secondary">Refresh</button>
+        </div>
+        <input type="file" id="open-file-input" accept=".ply" hidden />
       </div>
       <p id="projects-error" class="error" role="alert"></p>
       <ul id="projects-list" class="projects"></ul>
@@ -28,7 +32,20 @@ export function mountProjectsView(
   const list = root.querySelector<HTMLUListElement>('#projects-list')!;
   const error = root.querySelector<HTMLElement>('#projects-error')!;
   const refresh = root.querySelector<HTMLButtonElement>('#refresh-btn')!;
+  const openFile = root.querySelector<HTMLButtonElement>('#open-file-btn')!;
+  const fileInput = root.querySelector<HTMLInputElement>('#open-file-input')!;
   let projects: Project[] = [];
+
+  // A model from the computer, e.g. one trained by hand with the Inria code.
+  openFile.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = ''; // choosing the same file again must trigger "change"
+    if (!file) return;
+    void presenter.openFile(file.name, () => file.arrayBuffer()).then((model) => {
+      if (model) onOpened(model);
+    });
+  });
 
   refresh.addEventListener('click', () => void presenter.load());
   list.addEventListener('click', (event) => {
@@ -43,6 +60,8 @@ export function mountProjectsView(
   presenter.subscribe((state: ModelsState) => {
     projects = state.projects;
     refresh.disabled = state.loading;
+    openFile.disabled = state.openingId !== null;
+    openFile.textContent = state.openingId === LOCAL_FILE ? 'Reading the file…' : 'Open a file…';
     error.textContent = state.error;
     if (state.projects.length === 0) {
       list.innerHTML = `<li class="muted">${state.loading ? 'Loading…' : 'No project on the server yet.'}</li>`;

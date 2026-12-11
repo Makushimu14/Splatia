@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ModelsPresenter, type ModelGateway } from '../src/studio/modelsPresenter';
-import { plyVertexCount } from '../src/studio/plyInfo';
+import { LOCAL_FILE, ModelsPresenter, type ModelGateway } from '../src/studio/modelsPresenter';
+import { isPointCloudOnly, plyVertexCount } from '../src/studio/plyInfo';
 import type { Project } from '../src/types';
 
 const ply = (count: number, extra = '') =>
@@ -42,6 +42,23 @@ describe('plyVertexCount', () => {
   });
 });
 
+describe('isPointCloudOnly', () => {
+  const header = (props: string[]) =>
+    new TextEncoder().encode(
+      `ply\nformat binary_little_endian 1.0\nelement vertex 1\n${props.map((p) => `property float ${p}\n`).join('')}end_header\n`,
+    ).buffer as ArrayBuffer;
+
+  it('recognises a trained splat model', () => {
+    expect(isPointCloudOnly(header(['x', 'y', 'z', 'f_dc_0', 'opacity', 'scale_0', 'scale_1', 'rot_0']))).toBe(false);
+  });
+
+  it('recognises a plain point cloud like COLMAP input.ply', () => {
+    expect(isPointCloudOnly(header(['x', 'y', 'z', 'nx', 'ny', 'nz', 'red', 'green', 'blue']))).toBe(true);
+    // A name that only contains "opacity" does not count.
+    expect(isPointCloudOnly(header(['x', 'y', 'z', 'opacity_hint', 'scale_0x']))).toBe(true);
+  });
+});
+
 describe('ModelsPresenter', () => {
   it('lists the projects newest first', async () => {
     const presenter = new ModelsPresenter(gateway());
@@ -60,7 +77,7 @@ describe('ModelsPresenter', () => {
     const presenter = new ModelsPresenter(gateway());
     const opened = await presenter.open(project('1'));
     expect(opened?.splatCount).toBe(42);
-    expect(opened?.project.id).toBe('1');
+    expect(opened?.title).toBe('P1');
     expect(presenter.getState()).toMatchObject({ openingId: null, error: '' });
   });
 
@@ -98,5 +115,49 @@ describe('ModelsPresenter', () => {
     finish(ply(5));
     expect((await first)?.splatCount).toBe(5);
     expect(api.downloadModel).toHaveBeenCalledTimes(1);
+  });
+
+  describe('openFile', () => {
+    it('opens a PLY file from the computer', async () => {
+      const presenter = new ModelsPresenter(gateway());
+      const opened = await presenter.openFile('point_cloud.ply', async () => ply(735316));
+      expect(opened).toMatchObject({ title: 'point_cloud.ply', splatCount: 735316, pointCloudOnly: true });
+      expect(presenter.getState()).toMatchObject({ openingId: null, error: '' });
+    });
+
+    it('accepts an upper-case extension', async () => {
+      const presenter = new ModelsPresenter(gateway());
+      expect(await presenter.openFile('SCENE.PLY', async () => ply(3))).not.toBeNull();
+    });
+
+    it('refuses another extension without reading the file', async () => {
+      const read = vi.fn(async () => ply(3));
+      const presenter = new ModelsPresenter(gateway());
+      expect(await presenter.openFile('photo.jpg', read)).toBeNull();
+      expect(read).not.toHaveBeenCalled();
+      expect(presenter.getState().error).toBe('"photo.jpg" is not a .ply file.');
+    });
+
+    it('explains an invalid, empty or unreadable file', async () => {
+      const presenter = new ModelsPresenter(gateway());
+      await presenter.openFile('a.ply', async () => new ArrayBuffer(4));
+      expect(presenter.getState().error).toBe('"a.ply" is not a valid PLY file.');
+      await presenter.openFile('b.ply', async () => ply(0));
+      expect(presenter.getState().error).toBe('"b.ply" contains no splats.');
+      await presenter.openFile('c.ply', async () => {
+        throw new Error('file is locked');
+      });
+      expect(presenter.getState()).toMatchObject({ openingId: null, error: 'file is locked' });
+    });
+
+    it('shows that a file is being read and ignores a second open meanwhile', async () => {
+      let finish: (bytes: ArrayBuffer) => void = () => undefined;
+      const presenter = new ModelsPresenter(gateway());
+      const first = presenter.openFile('big.ply', () => new Promise<ArrayBuffer>((r) => { finish = r; }));
+      expect(presenter.getState().openingId).toBe(LOCAL_FILE);
+      expect(await presenter.open(project('1'))).toBeNull();
+      finish(ply(9));
+      expect((await first)?.splatCount).toBe(9);
+    });
   });
 });

@@ -5,6 +5,8 @@ import {
   WALK_SPEED,
   actionForKey,
   displacement,
+  START_PULLBACK,
+  startPosition,
   yawOf,
   type MoveKeys,
 } from '../src/renderer/viewer/firstPersonMotion';
@@ -68,5 +70,16 @@ describe('yawOf', () => {
     expect(yawOf({ x: -1, y: 0, z: 0 })).toBeCloseTo(Math.PI / 2);
     // Looking down does not change the heading.
     expect(yawOf({ x: 0, y: -0.9, z: -0.1 })).toBeCloseTo(0);
+  });
+});
+
+describe('startPosition', () => {
+  it('starts at the origin when the scene could not be measured', () => {
+    expect(startPosition(null)).toEqual({ x: 0, y: 0, z: 0 });
+  });
+
+  it('starts a little behind the centre, in the upright (turned) coordinates', () => {
+    const start = startPosition({ center: { x: 1, y: 2, z: 3 }, radius: 4 });
+    expect(start).toEqual({ x: 1, y: -2, z: -3 + START_PULLBACK * 4 });
   });
 });

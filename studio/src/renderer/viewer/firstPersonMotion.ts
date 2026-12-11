@@ -1,3 +1,5 @@
+import type { SceneExtent } from '@splatia/core';
+
 /** Movement keys currently held. */
 export interface MoveKeys {
   forward: boolean;
@@ -80,4 +82,18 @@ export function displacement(keys: MoveKeys, yaw: number, seconds: number): Vect
 /** Horizontal heading of a look direction, as used by `displacement`. */
 export function yawOf(direction: Vector3Like): number {
   return Math.atan2(-direction.x, -direction.z);
+}
+
+/** How far back from the centre the camera starts, in scene radii. */
+export const START_PULLBACK = 0.5;
+
+/**
+ * Starting camera position, looking straight ahead (towards -Z) at the scene's centre.
+ * The model is shown turned upside up (PLY x, y, z become x, -y, -z), so the centre is
+ * converted the same way. Unknown extent: the origin.
+ */
+export function startPosition(extent: SceneExtent | null): Vector3Like {
+  if (extent === null) return { x: 0, y: 0, z: 0 };
+  const { center, radius } = extent;
+  return { x: center.x, y: -center.y, z: -center.z + START_PULLBACK * radius };
 }
