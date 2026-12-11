@@ -15,6 +15,7 @@ from splatia_cloud.application.ports import (
     ThumbnailUnavailableError,
 )
 from splatia_cloud.domain.errors import ConflictError, NotFoundError, ValidationError
+from splatia_cloud.domain.messages import ExplainedError, message
 from splatia_cloud.domain.models import (
     GeoPoint,
     Job,
@@ -38,7 +39,7 @@ def sanitize_filename(filename: str) -> str:
     base = PurePath(filename.replace("\\", "/")).name
     cleaned = _UNSAFE_CHARS.sub("_", base)
     if PurePath(cleaned).suffix.lower() not in _ALLOWED_EXTENSIONS:
-        raise ValidationError("only .jpg, .jpeg and .png photos are supported")
+        raise ValidationError("unsupported_photo")
     return cleaned
 
 
@@ -68,7 +69,7 @@ class ProjectService:
     def get(self, project_id: str) -> Project:
         project = self._projects.get(project_id)
         if project is None:
-            raise NotFoundError(f"project {project_id} not found")
+            raise NotFoundError("project_not_found", project_id=project_id)
         return project
 
     def list(self) -> list[Project]:
@@ -90,7 +91,7 @@ class ProjectService:
         self.get(project_id)
         path = self._storage.model_path(project_id)
         if not path.is_file():
-            raise NotFoundError("model not generated yet")
+            raise NotFoundError("model_not_ready")
         return path
 
     def photos(self, project_id: str) -> builtins.list[Photo]:
@@ -100,10 +101,10 @@ class ProjectService:
     def photo_file(self, project_id: str, photo_id: str) -> Path:
         photo = self._photos.get(project_id, photo_id)
         if photo is None:
-            raise NotFoundError(f"photo {photo_id} not found")
+            raise NotFoundError("photo_not_found", photo_id=photo_id)
         path = self._storage.photo_path(project_id, photo.filename)
         if not path.is_file():
-            raise NotFoundError("photo file is missing on the server")
+            raise NotFoundError("photo_file_missing")
         return path
 
     def delete_photo(self, project_id: str, photo_id: str) -> None:
@@ -111,7 +112,7 @@ class ProjectService:
         self.get(project_id)
         photo = self._photos.get(project_id, photo_id)
         if photo is None:
-            raise NotFoundError(f"photo {photo_id} not found")
+            raise NotFoundError("photo_not_found", photo_id=photo_id)
         self._photos.delete(project_id, photo_id)
         self._storage.delete_photo(project_id, photo.filename)
 
@@ -123,7 +124,7 @@ class ProjectService:
             try:
                 self._thumbnails.make(source, target)
             except ThumbnailUnavailableError as exc:
-                raise NotFoundError(f"no thumbnail for photo {photo_id}: {exc}") from exc
+                raise NotFoundError("no_thumbnail", photo_id=photo_id) from exc
         return target
 
     def add_photo(
@@ -142,7 +143,7 @@ class ProjectService:
             if existing is not None:
                 return existing, False
         if not content:
-            raise ValidationError("photo is empty")
+            raise ValidationError("empty_photo")
         safe_name = sanitize_filename(filename)
         stored = self._storage.save_photo(project_id, safe_name, content)
         photo = Photo(
@@ -173,12 +174,12 @@ class ReconstructionService:
 
     def request(self, project_id: str, quality: Quality = Quality.FINAL) -> Job:
         if self._projects.get(project_id) is None:
-            raise NotFoundError(f"project {project_id} not found")
+            raise NotFoundError("project_not_found", project_id=project_id)
         latest = self._jobs.get_latest_for_project(project_id)
         if latest is not None and latest.status.is_active:
-            raise ConflictError("a job is already in progress for this project")
+            raise ConflictError("job_in_progress")
         if len(self._photos.list_for_project(project_id)) < MIN_PHOTOS_FOR_RECONSTRUCTION:
-            raise ConflictError(f"at least {MIN_PHOTOS_FOR_RECONSTRUCTION} photos are required")
+            raise ConflictError("too_few_photos", count=MIN_PHOTOS_FOR_RECONSTRUCTION)
         job = Job(id=_new_id(), project_id=project_id, quality=quality)
         self._jobs.save(job)
         return job
@@ -186,7 +187,7 @@ class ReconstructionService:
     def latest(self, project_id: str) -> Job:
         job = self._jobs.get_latest_for_project(project_id)
         if job is None:
-            raise NotFoundError(f"no job for project {project_id}")
+            raise NotFoundError("no_job", project_id=project_id)
         return job
 
     def recover_interrupted(self) -> int:
@@ -218,8 +219,10 @@ class ReconstructionService:
                 on_progress=on_progress,
                 quality=job.quality,
             )
+        except ExplainedError as exc:
+            job = job.fail(exc.message)
         except Exception as exc:  # noqa: BLE001 - any pipeline failure must be reported
-            job = job.fail(str(exc))
+            job = job.fail(message("generation_failed", detail=str(exc)))
         else:
             job = job.succeed()
         self._jobs.save(job)

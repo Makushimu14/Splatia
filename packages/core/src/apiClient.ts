@@ -1,5 +1,6 @@
 import type { GeoPoint, Health, Job, Photo, PhotoFile, Project, Quality, ServerSettings } from './types';
 import { coreText } from './i18n/coreText';
+import { getLocale } from './i18n/locale';
 
 interface RequestOptions {
   json?: unknown;
@@ -152,7 +153,8 @@ export class ApiClient {
   }
 
   private async send(method: string, path: string, options: RequestOptions = {}): Promise<Response> {
-    const headers: Record<string, string> = {};
+    // The server writes its messages (errors, failed generations) in the app's language.
+    const headers: Record<string, string> = { 'Accept-Language': getLocale() };
     if (options.auth !== false) {
       headers['Authorization'] = `Bearer ${this.token}`;
     }
