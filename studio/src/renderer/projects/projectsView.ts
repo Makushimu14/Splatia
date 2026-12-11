@@ -1,4 +1,12 @@
-import { LOCAL_FILE, type ModelsPresenter, type ModelsState, type OpenedModel, type Project } from '@splatia/core';
+import {
+  generationSummary,
+  LOCAL_FILE,
+  type Job,
+  type ModelsPresenter,
+  type ModelsState,
+  type OpenedModel,
+  type Project,
+} from '@splatia/core';
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -7,6 +15,16 @@ function escapeHtml(text: string): string {
 function describe(project: Project): string {
   const photos = `${project.photoCount} photo${project.photoCount === 1 ? '' : 's'}`;
   return `${photos} · ${project.modelAvailable ? '3D model ready' : 'no 3D model yet'}`;
+}
+
+/** The project's generation under its name: a progress bar while it runs. */
+function generationLine(job: Job | undefined): string {
+  const summary = generationSummary(job);
+  if (summary === null || job === undefined) return '';
+  if (job.status === 'failed') return `<span class="error">${escapeHtml(summary)}</span>`;
+  const percent = Math.round(job.progress * 100);
+  return `<span class="generation">${escapeHtml(summary)}</span>
+    <progress max="100" value="${percent}" aria-label="${escapeHtml(summary)}"></progress>`;
 }
 
 /** Thin DOM binding: the server's projects, each openable in the 3D view. */
@@ -70,10 +88,11 @@ export function mountProjectsView(
     list.innerHTML = state.projects
       .map((p) => {
         const opening = state.openingId === p.id;
+        const generation = generationLine(state.jobs[p.id]);
         const label = opening ? 'Downloading…' : 'Open 3D view';
         const disabled = !p.modelAvailable || state.openingId !== null ? 'disabled' : '';
         return `<li class="project">
-            <div><strong>${escapeHtml(p.name)}</strong><span class="muted">${describe(p)}</span></div>
+            <div><strong>${escapeHtml(p.name)}</strong><span class="muted">${describe(p)}</span>${generation}</div>
             <button type="button" data-id="${escapeHtml(p.id)}" ${disabled}>${label}</button>
           </li>`;
       })

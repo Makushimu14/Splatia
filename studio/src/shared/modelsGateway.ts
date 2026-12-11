@@ -4,4 +4,5 @@ export type { ModelGateway } from '@splatia/core';
 export const MODELS_CHANNELS = {
   listProjects: 'models:list-projects',
   downloadModel: 'models:download',
+  getJob: 'models:get-job',
 } as const;

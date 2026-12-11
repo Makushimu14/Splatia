@@ -32,11 +32,13 @@ class FakeColmap:
         models: dict[str, int] | None = None,
         fail: str | None = None,
         rotation: tuple[float, float, float, float] = IDENTITY,
+        fail_output: str = "",
     ) -> None:
         self.calls: list[list[str]] = []
         self.models = {"0": 5} if models is None else models
         self.fail = fail
         self.rotation = rotation  # world-to-camera rotation given to every placed photo
+        self.fail_output = fail_output  # what the failing command writes in the log
 
     def run(
         self,
@@ -48,7 +50,10 @@ class FakeColmap:
         self.calls.append(list(args))
         command = args[1]
         if command == self.fail:
-            return 3
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            with log_path.open("a", encoding="utf-8") as log:
+                log.write(self.fail_output)
+            return 1 if command == "mapper" else 3
         option = {args[i]: args[i + 1] for i in range(2, len(args) - 1, 2)}
         if command == "mapper":
             for name, placed in self.models.items():
@@ -189,3 +194,21 @@ def test_turns_a_scene_lying_on_its_side_upright(tmp_path: Path) -> None:
     assert values[0] == 1.0 and values[5:] == [0.0, 0.0, 0.0]  # rotation only
     undistort = colmap.calls[4]
     assert Path(undistort[undistort.index("--input_path") + 1]).name == "upright"
+
+
+def test_explains_photos_without_overlap_when_colmap_4_ends_in_error(tmp_path: Path) -> None:
+    # What COLMAP 4.2 does with photos too far apart: no model, and exit code 1.
+    colmap = FakeColmap(
+        models={},
+        fail="mapper",
+        fail_output="incremental_pipeline.cc:472] => No good initial image pair found.\n",
+    )
+    with pytest.raises(ReconstructionError, match=r"could only place 0 of 4 photos.*overlap"):
+        _prepare(tmp_path, colmap)
+
+
+def test_a_mapper_crash_is_still_reported_as_such(tmp_path: Path) -> None:
+    with pytest.raises(
+        ReconstructionError, match=r"COLMAP mapper failed; details in .*colmap\.log"
+    ):
+        _prepare(tmp_path, FakeColmap(models={}, fail="mapper", fail_output="Segmentation fault\n"))

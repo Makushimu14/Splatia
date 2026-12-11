@@ -14,6 +14,9 @@ function registerIpc(settings: SettingsGateway): void {
   ipcMain.handle(MODELS_CHANNELS.downloadModel, (_event, projectId: string) =>
     toIpcResult(() => models.downloadModel(projectId)),
   );
+  ipcMain.handle(MODELS_CHANNELS.getJob, (_event, projectId: string) =>
+    toIpcResult(() => models.getJob(projectId)),
+  );
   ipcMain.handle(SETTINGS_CHANNELS.load, () => settings.load());
   ipcMain.handle(SETTINGS_CHANNELS.save, (_event, value: ServerSettings) => settings.save(value));
   ipcMain.handle(SETTINGS_CHANNELS.testConnection, (_event, value: ServerSettings) =>
