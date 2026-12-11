@@ -5,7 +5,8 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 
-from splatia_cloud.domain.models import GeoPoint, Job, Photo, Project
+from splatia_cloud.domain.messages import Locale
+from splatia_cloud.domain.models import GeoPoint, Job, Photo, Project, Quality
 
 
 class ApiModel(BaseModel):
@@ -19,6 +20,7 @@ class HealthOut(ApiModel):
 
 class ProjectCreate(ApiModel):
     name: str = Field(min_length=1, max_length=120)
+    client_id: str | None = None
 
 
 class ProjectOut(ApiModel):
@@ -27,6 +29,7 @@ class ProjectOut(ApiModel):
     created_at: datetime
     photo_count: int
     model_available: bool
+    client_id: str | None = None
 
     @classmethod
     def build(cls, project: Project, photo_count: int, model_available: bool) -> ProjectOut:
@@ -36,6 +39,7 @@ class ProjectOut(ApiModel):
             created_at=project.created_at,
             photo_count=photo_count,
             model_available=model_available,
+            client_id=project.client_id,
         )
 
 
@@ -54,6 +58,7 @@ class PhotoOut(ApiModel):
     project_id: str
     filename: str
     location: GeoPointOut | None = None
+    client_id: str | None = None
 
     @classmethod
     def build(cls, photo: Photo) -> PhotoOut:
@@ -62,7 +67,12 @@ class PhotoOut(ApiModel):
             project_id=photo.project_id,
             filename=photo.filename,
             location=GeoPointOut.build(photo.location) if photo.location else None,
+            client_id=photo.client_id,
         )
+
+
+class JobCreate(ApiModel):
+    quality: Quality = Quality.FINAL
 
 
 class JobOut(ApiModel):
@@ -71,13 +81,15 @@ class JobOut(ApiModel):
     status: str
     progress: float
     error: str | None = None
+    quality: Quality = Quality.FINAL
 
     @classmethod
-    def build(cls, job: Job) -> JobOut:
+    def build(cls, job: Job, locale: Locale = "en") -> JobOut:
         return cls(
             id=job.id,
             project_id=job.project_id,
             status=job.status.value,
             progress=job.progress,
-            error=job.error,
+            error=None if job.error is None else job.error.render(locale),
+            quality=job.quality,
         )

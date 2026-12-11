@@ -1,4 +1,7 @@
-class DomainError(Exception):
+from splatia_cloud.domain.messages import ExplainedError
+
+
+class DomainError(ExplainedError):
     """Base class for domain errors."""
 
 

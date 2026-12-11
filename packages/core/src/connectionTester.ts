@@ -1,5 +1,6 @@
 import { ApiClient, ApiError, type FetchLike } from './apiClient';
 import { InvalidServerUrlError, normalizeServerUrl } from './serverUrl';
+import { coreText } from './i18n/coreText';
 
 export type ConnectionResult =
   | { ok: true; serverVersion: string }
@@ -18,7 +19,7 @@ export async function testConnection(
   try {
     serverUrl = normalizeServerUrl(rawUrl);
   } catch (error) {
-    const message = error instanceof InvalidServerUrlError ? error.message : 'Invalid address';
+    const message = error instanceof InvalidServerUrlError ? error.message : coreText().invalidAddress;
     return { ok: false, reason: 'invalid-url', message };
   }
 
@@ -29,9 +30,9 @@ export async function testConnection(
     return { ok: true, serverVersion: health.version };
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) {
-      return { ok: false, reason: 'unauthorized', message: 'Invalid access token' };
+      return { ok: false, reason: 'unauthorized', message: coreText().invalidToken };
     }
-    const message = error instanceof ApiError ? error.message : 'Cannot reach the server';
+    const message = error instanceof ApiError ? error.message : coreText().cannotReachServer();
     return { ok: false, reason: 'unreachable', message };
   }
 }

@@ -6,7 +6,8 @@ from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
-from splatia_cloud.domain.models import GeoPoint, Job, JobStatus, Photo, Project
+from splatia_cloud.domain.messages import Message
+from splatia_cloud.domain.models import GeoPoint, Job, JobStatus, Photo, Project, Quality
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
@@ -33,6 +34,20 @@ CREATE TABLE IF NOT EXISTS jobs (
 """
 
 
+# Applied in order; PRAGMA user_version records how many have run. Never edit a released one.
+_MIGRATIONS = (
+    """
+    ALTER TABLE projects ADD COLUMN client_id TEXT;
+    ALTER TABLE photos ADD COLUMN client_id TEXT;
+    CREATE UNIQUE INDEX projects_client_id ON projects(client_id);
+    CREATE UNIQUE INDEX photos_client_id ON photos(project_id, client_id);
+    """,
+    """
+    ALTER TABLE jobs ADD COLUMN quality TEXT NOT NULL DEFAULT 'final';
+    """,
+)
+
+
 class SqliteDatabase:
     """Opens short-lived connections to one SQLite file (safe across threads)."""
 
@@ -40,6 +55,14 @@ class SqliteDatabase:
         self._path = str(path)
         with closing(self.connect()) as conn:
             conn.executescript(_SCHEMA)
+            self._migrate(conn)
+
+    @staticmethod
+    def _migrate(conn: sqlite3.Connection) -> None:
+        applied = conn.execute("PRAGMA user_version").fetchone()[0]
+        for version, script in enumerate(_MIGRATIONS[applied:], start=applied + 1):
+            # One transaction per migration: a failure leaves the database as it was.
+            conn.executescript(f"BEGIN;{script}PRAGMA user_version = {version};COMMIT;")
 
     def connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self._path)
@@ -55,9 +78,16 @@ class SqliteProjectRepository:
     def add(self, project: Project) -> None:
         with closing(self._db.connect()) as conn, conn:
             conn.execute(
-                "INSERT INTO projects (id, name, created_at) VALUES (?, ?, ?)",
-                (project.id, project.name, project.created_at.isoformat()),
+                "INSERT INTO projects (id, name, created_at, client_id) VALUES (?, ?, ?, ?)",
+                (project.id, project.name, project.created_at.isoformat(), project.client_id),
             )
+
+    def find_by_client_id(self, client_id: str) -> Project | None:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(
+                "SELECT * FROM projects WHERE client_id = ?", (client_id,)
+            ).fetchone()
+        return self._to_project(row) if row else None
 
     def get(self, project_id: str) -> Project | None:
         with closing(self._db.connect()) as conn:
@@ -79,6 +109,7 @@ class SqliteProjectRepository:
             id=row["id"],
             name=row["name"],
             created_at=datetime.fromisoformat(row["created_at"]),
+            client_id=row["client_id"],
         )
 
 
@@ -90,8 +121,9 @@ class SqlitePhotoRepository:
         loc = photo.location
         with closing(self._db.connect()) as conn, conn:
             conn.execute(
-                "INSERT INTO photos (id, project_id, filename, latitude, longitude, altitude)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO photos"
+                " (id, project_id, filename, latitude, longitude, altitude, client_id)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
                 (
                     photo.id,
                     photo.project_id,
@@ -99,8 +131,24 @@ class SqlitePhotoRepository:
                     loc.latitude if loc else None,
                     loc.longitude if loc else None,
                     loc.altitude if loc else None,
+                    photo.client_id,
                 ),
             )
+
+    def get(self, project_id: str, photo_id: str) -> Photo | None:
+        return self._find(
+            "SELECT * FROM photos WHERE project_id = ? AND id = ?", (project_id, photo_id)
+        )
+
+    def find_by_client_id(self, project_id: str, client_id: str) -> Photo | None:
+        return self._find(
+            "SELECT * FROM photos WHERE project_id = ? AND client_id = ?", (project_id, client_id)
+        )
+
+    def _find(self, query: str, params: tuple[str, str]) -> Photo | None:
+        with closing(self._db.connect()) as conn:
+            row = conn.execute(query, params).fetchone()
+        return self._to_photo(row) if row else None
 
     def list_for_project(self, project_id: str) -> list[Photo]:
         with closing(self._db.connect()) as conn:
@@ -108,6 +156,12 @@ class SqlitePhotoRepository:
                 "SELECT * FROM photos WHERE project_id = ? ORDER BY filename", (project_id,)
             ).fetchall()
         return [self._to_photo(row) for row in rows]
+
+    def delete(self, project_id: str, photo_id: str) -> None:
+        with closing(self._db.connect()) as conn, conn:
+            conn.execute(
+                "DELETE FROM photos WHERE project_id = ? AND id = ?", (project_id, photo_id)
+            )
 
     @staticmethod
     def _to_photo(row: sqlite3.Row) -> Photo:
@@ -119,6 +173,7 @@ class SqlitePhotoRepository:
             project_id=row["project_id"],
             filename=row["filename"],
             location=location,
+            client_id=row["client_id"],
         )
 
 
@@ -132,14 +187,22 @@ class SqliteJobRepository:
             if existing:
                 conn.execute(
                     "UPDATE jobs SET status = ?, progress = ?, error = ? WHERE id = ?",
-                    (job.status.value, job.progress, job.error, job.id),
+                    (job.status.value, job.progress, _stored(job.error), job.id),
                 )
                 return
             next_seq = conn.execute("SELECT COALESCE(MAX(seq), 0) + 1 FROM jobs").fetchone()[0]
             conn.execute(
-                "INSERT INTO jobs (id, project_id, status, progress, error, seq)"
-                " VALUES (?, ?, ?, ?, ?, ?)",
-                (job.id, job.project_id, job.status.value, job.progress, job.error, next_seq),
+                "INSERT INTO jobs (id, project_id, status, progress, error, seq, quality)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (
+                    job.id,
+                    job.project_id,
+                    job.status.value,
+                    job.progress,
+                    _stored(job.error),
+                    next_seq,
+                    job.quality.value,
+                ),
             )
 
     def get_latest_for_project(self, project_id: str) -> Job | None:
@@ -183,5 +246,10 @@ class SqliteJobRepository:
             project_id=row["project_id"],
             status=JobStatus(row["status"]),
             progress=row["progress"],
-            error=row["error"],
+            error=None if row["error"] is None else Message.from_stored(row["error"]),
+            quality=Quality(row["quality"]),
         )
+
+
+def _stored(error: Message | None) -> str | None:
+    return None if error is None else error.to_stored()

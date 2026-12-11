@@ -2,10 +2,10 @@
   "expo": {
     "name": "Splatia",
     "slug": "splatia",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.splatia.mobile",
@@ -17,9 +17,14 @@
     },
     "android": {
       "package": "com.splatia.mobile",
-      "permissions": ["ACCESS_MEDIA_LOCATION"],
+      "permissions": [
+        "ACCESS_MEDIA_LOCATION"
+      ],
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#120f1c",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -46,7 +51,10 @@
             "usesCleartextTraffic": true
           }
         }
-      ]
+      ],
+      "expo-sqlite",
+      "expo-image",
+      "expo-localization"
     ]
   }
 }

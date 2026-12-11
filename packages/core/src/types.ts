@@ -11,6 +11,7 @@ export interface Project {
   createdAt: string;
   photoCount: number;
   modelAvailable: boolean;
+  clientId?: string | null;
 }
 
 /** GPS position of a photo. Always optional. */
@@ -25,6 +26,7 @@ export interface Photo {
   projectId: string;
   filename: string;
   location?: GeoPoint | null;
+  clientId?: string | null;
 }
 
 /** A local photo to upload (React Native file descriptor, or a Blob on desktop). */
@@ -36,12 +38,17 @@ export interface PhotoFile {
 
 export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed';
 
+/** fast: a quick look in a few minutes; final: the best the method gives, much longer. */
+export type Quality = 'fast' | 'final';
+
 export interface Job {
   id: string;
   projectId: string;
   status: JobStatus;
   progress: number;
   error?: string | null;
+  /** Absent from servers older than the quality choice: those always made 'final'. */
+  quality?: Quality;
 }
 
 /** Where Splatia Cloud lives and how to authenticate against it. */

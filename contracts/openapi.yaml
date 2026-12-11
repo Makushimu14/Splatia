@@ -1,8 +1,11 @@
 openapi: 3.1.0
 info:
   title: Splatia Cloud API
-  version: 0.1.0
-  description: API du serveur Splatia Cloud (source de vérité pour mobile et studio).
+  version: 1.0.0
+  description: >-
+    API du serveur Splatia Cloud (source de vérité pour mobile et studio).
+    Les messages destinés à l'utilisateur (`detail` des erreurs, `error` d'un job)
+    suivent l'en-tête `Accept-Language` : français (`fr`) ou anglais (par défaut).
 servers:
   - url: http://localhost:8000
 security:
@@ -32,12 +35,18 @@ paths:
                 items: { $ref: "#/components/schemas/Project" }
     post:
       operationId: createProject
+      summary: Crée un projet (idempotent quand clientId est fourni)
       requestBody:
         required: true
         content:
           application/json:
             schema: { $ref: "#/components/schemas/ProjectCreate" }
       responses:
+        "200":
+          description: Un projet avec ce clientId existait déjà, il est renvoyé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Project" }
         "201":
           description: Projet créé
           content:
@@ -63,6 +72,18 @@ paths:
   /projects/{projectId}/photos:
     parameters:
       - { $ref: "#/components/parameters/ProjectId" }
+    get:
+      operationId: listPhotos
+      summary: Photos déjà reçues par le serveur
+      responses:
+        "200":
+          description: Liste des photos du projet
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Photo" }
+        "404": { $ref: "#/components/responses/NotFound" }
     post:
       operationId: uploadPhoto
       summary: Ajoute une photo (le GPS est optionnel)
@@ -78,12 +99,57 @@ paths:
                 latitude: { type: number, minimum: -90, maximum: 90 }
                 longitude: { type: number, minimum: -180, maximum: 180 }
                 altitude: { type: number }
+                clientId: { $ref: "#/components/schemas/ClientId" }
       responses:
+        "200":
+          description: Une photo avec ce clientId existait déjà, elle est renvoyée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Photo" }
         "201":
           description: Photo ajoutée
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Photo" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{projectId}/photos/{photoId}:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: deletePhoto
+      summary: Retire une photo du projet (fichier et miniature compris)
+      responses:
+        "204": { description: Photo supprimée }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{projectId}/photos/{photoId}/file:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: downloadPhoto
+      responses:
+        "200":
+          description: Fichier de la photo
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/png: { schema: { type: string, format: binary } }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /projects/{projectId}/photos/{photoId}/thumbnail:
+    parameters:
+      - { $ref: "#/components/parameters/ProjectId" }
+      - { name: photoId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: downloadPhotoThumbnail
+      summary: Petite version JPEG de la photo (384 px au plus, redressée)
+      description: >-
+        Fabriquée à la première demande puis gardée sur le serveur. 404 si la photo
+        n'est pas lisible comme image : afficher alors la photo complète.
+      responses:
+        "200":
+          description: Miniature
+          content:
+            image/jpeg: { schema: { type: string, format: binary } }
         "404": { $ref: "#/components/responses/NotFound" }
   /projects/{projectId}/job:
     parameters:
@@ -91,6 +157,12 @@ paths:
     post:
       operationId: startJob
       summary: Lance la génération du modèle 3D
+      requestBody:
+        required: false
+        description: Sans corps, la qualité finale est utilisée.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/JobCreate" }
       responses:
         "202":
           description: Job accepté
@@ -148,6 +220,10 @@ components:
       required: [detail]
       properties:
         detail: { type: string }
+    ClientId:
+      type: string
+      description: Identifiant choisi par l'application, pour qu'un nouvel envoi ne crée pas de doublon
+      pattern: "^[A-Za-z0-9_-]{1,64}$"
     GeoPoint:
       type: object
       required: [latitude, longitude]
@@ -160,6 +236,7 @@ components:
       required: [name]
       properties:
         name: { type: string, minLength: 1, maxLength: 120 }
+        clientId: { $ref: "#/components/schemas/ClientId" }
     Project:
       type: object
       required: [id, name, createdAt, photoCount]
@@ -169,6 +246,7 @@ components:
         createdAt: { type: string, format: date-time }
         photoCount: { type: integer, minimum: 0 }
         modelAvailable: { type: boolean }
+        clientId: { type: [string, "null"] }
     Photo:
       type: object
       required: [id, projectId, filename]
@@ -176,6 +254,7 @@ components:
         id: { type: string }
         projectId: { type: string }
         filename: { type: string }
+        clientId: { type: [string, "null"] }
         location:
           oneOf:
             - { $ref: "#/components/schemas/GeoPoint" }
@@ -189,3 +268,14 @@ components:
         status: { type: string, enum: [queued, running, succeeded, failed] }
         progress: { type: number, minimum: 0, maximum: 1 }
         error: { type: [string, "null"] }
+        quality: { $ref: "#/components/schemas/Quality" }
+    Quality:
+      type: string
+      enum: [fast, final]
+      description: >-
+        fast : entraînement court (7 000 itérations), pour un aperçu en quelques minutes.
+        final : la longueur configurée sur le serveur (30 000 par défaut), le meilleur rendu.
+    JobCreate:
+      type: object
+      properties:
+        quality: { $ref: "#/components/schemas/Quality", default: final }

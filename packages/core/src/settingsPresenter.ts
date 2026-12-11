@@ -1,6 +1,7 @@
 import { StatefulPresenter } from './presenter';
 import type { SettingsGateway } from './settingsGateway';
 import type { ServerSettings } from './types';
+import { coreText } from './i18n/coreText';
 
 export type SettingsStatus = 'idle' | 'testing' | 'success' | 'error';
 
@@ -33,10 +34,10 @@ export class SettingsPresenter extends StatefulPresenter<SettingsState> {
   }
 
   async testConnection(): Promise<void> {
-    this.update({ status: 'testing', message: 'Testing the connection…' });
+    this.update({ status: 'testing', message: coreText().testingConnection });
     const result = await this.gateway.testConnection(this.currentSettings());
     if (result.ok) {
-      this.update({ status: 'success', message: `Connected (server ${result.serverVersion})` });
+      this.update({ status: 'success', message: coreText().connected(result.serverVersion) });
     } else {
       this.update({ status: 'error', message: result.message });
     }
@@ -45,9 +46,9 @@ export class SettingsPresenter extends StatefulPresenter<SettingsState> {
   async save(): Promise<void> {
     try {
       const saved = await this.gateway.save(this.currentSettings());
-      this.update({ ...saved, status: 'success', message: 'Settings saved' });
+      this.update({ ...saved, status: 'success', message: coreText().settingsSaved });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Could not save the settings';
+      const message = error instanceof Error ? error.message : coreText().couldNotSaveSettings;
       this.update({ status: 'error', message });
     }
   }

@@ -1,0 +1,21 @@
+# Windows installer of Splatia Studio: npm run dist -w @splatia/studio
+# Everything the app needs is bundled in out/ by electron-vite, so no node_modules ship.
+appId: com.splatia.studio
+productName: Splatia Studio
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+win:
+  target: nsis
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Splatia Studio
+  artifactName: Splatia-Studio-Setup-${version}.${ext}
+publish: null
+electronVersion: 33.4.11

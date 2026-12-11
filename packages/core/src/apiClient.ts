@@ -1,4 +1,12 @@
-import type { GeoPoint, Health, Job, Photo, PhotoFile, Project, ServerSettings } from './types';
+import type { GeoPoint, Health, Job, Photo, PhotoFile, Project, Quality, ServerSettings } from './types';
+import { coreText } from './i18n/coreText';
+import { getLocale } from './i18n/locale';
+
+interface RequestOptions {
+  json?: unknown;
+  form?: FormData;
+  auth?: boolean;
+}
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -39,8 +47,44 @@ export class ApiClient {
     return this.request<Project[]>('GET', '/projects');
   }
 
-  createProject(name: string): Promise<Project> {
-    return this.request<Project>('POST', '/projects', { json: { name } });
+  /** With a clientId, sending the same project twice returns the first one (no duplicate). */
+  createProject(name: string, clientId?: string): Promise<Project> {
+    const json = clientId === undefined ? { name } : { name, clientId };
+    return this.request<Project>('POST', '/projects', { json });
+  }
+
+  listPhotos(projectId: string): Promise<Photo[]> {
+    return this.request<Photo[]>('GET', `/projects/${encodeURIComponent(projectId)}/photos`);
+  }
+
+  /** Where to load a photo stored on the server (an image component can use it directly). */
+  photoSource(projectId: string, photoId: string): { uri: string; headers: Record<string, string> } {
+    return this.photoUrl(projectId, photoId, 'file');
+  }
+
+  /** A small upright version of a server photo (384 px at most), for grids and lists. */
+  photoThumbnailSource(
+    projectId: string,
+    photoId: string,
+  ): { uri: string; headers: Record<string, string> } {
+    return this.photoUrl(projectId, photoId, 'thumbnail');
+  }
+
+  private photoUrl(
+    projectId: string,
+    photoId: string,
+    kind: 'file' | 'thumbnail',
+  ): { uri: string; headers: Record<string, string> } {
+    const project = encodeURIComponent(projectId);
+    return {
+      uri: `${this.baseUrl}/projects/${project}/photos/${encodeURIComponent(photoId)}/${kind}`,
+      headers: { Authorization: `Bearer ${this.token}` },
+    };
+  }
+
+  deletePhoto(projectId: string, photoId: string): Promise<void> {
+    const path = `/projects/${encodeURIComponent(projectId)}/photos/${encodeURIComponent(photoId)}`;
+    return this.request<void>('DELETE', path);
   }
 
   deleteProject(projectId: string): Promise<void> {
@@ -50,14 +94,23 @@ export class ApiClient {
   /**
    * Uploads one photo. GPS is optional: it is only sent when both coordinates are known.
    * `file` is a React Native file descriptor ({ uri, name, type }) or a Blob.
+   * With a clientId, sending the same photo twice returns the first one (no duplicate).
    */
-  uploadPhoto(projectId: string, file: PhotoFile | Blob, location?: GeoPoint | null): Promise<Photo> {
+  uploadPhoto(
+    projectId: string,
+    file: PhotoFile | Blob,
+    location?: GeoPoint | null,
+    clientId?: string,
+  ): Promise<Photo> {
     const form = new FormData();
     if (file instanceof Blob) {
       form.append('file', file);
     } else {
       // The explicit file name keeps the extension we computed (e.g. .HEIC -> .jpg).
       form.append('file', this.toUploadable(file), file.name);
+    }
+    if (clientId !== undefined) {
+      form.append('clientId', clientId);
     }
     if (location) {
       form.append('latitude', String(location.latitude));
@@ -71,20 +124,37 @@ export class ApiClient {
     });
   }
 
-  startJob(projectId: string): Promise<Job> {
-    return this.request<Job>('POST', `/projects/${encodeURIComponent(projectId)}/job`);
+  /** Without a quality the server makes the final one. */
+  startJob(projectId: string, quality?: Quality): Promise<Job> {
+    const path = `/projects/${encodeURIComponent(projectId)}/job`;
+    return this.request<Job>('POST', path, quality === undefined ? {} : { json: { quality } });
   }
 
   getJob(projectId: string): Promise<Job> {
     return this.request<Job>('GET', `/projects/${encodeURIComponent(projectId)}/job`);
   }
 
+  /** The generated 3D model (PLY bytes). */
+  async downloadModel(projectId: string): Promise<ArrayBuffer> {
+    const response = await this.send('GET', `/projects/${encodeURIComponent(projectId)}/model`);
+    return response.arrayBuffer();
+  }
+
   private async request<T>(
     method: string,
     path: string,
-    options: { json?: unknown; form?: FormData; auth?: boolean } = {},
+    options: RequestOptions = {},
   ): Promise<T> {
-    const headers: Record<string, string> = {};
+    const response = await this.send(method, path, options);
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    return (await response.json()) as T;
+  }
+
+  private async send(method: string, path: string, options: RequestOptions = {}): Promise<Response> {
+    // The server writes its messages (errors, failed generations) in the app's language.
+    const headers: Record<string, string> = { 'Accept-Language': getLocale() };
     if (options.auth !== false) {
       headers['Authorization'] = `Bearer ${this.token}`;
     }
@@ -104,17 +174,13 @@ export class ApiClient {
     } catch (cause) {
       // Keep the underlying reason (e.g. "Network request failed"): it tells a refused
       // connection apart from a body the runtime could not send.
-      const reason = cause instanceof Error && cause.message ? `: ${cause.message}` : '';
-      throw new ApiError(`Cannot reach the server${reason}`);
+      throw new ApiError(coreText().cannotReachServer(cause instanceof Error ? cause.message : ''));
     }
 
     if (!response.ok) {
       throw new ApiError(await this.errorMessage(response), response.status);
     }
-    if (response.status === 204) {
-      return undefined as T;
-    }
-    return (await response.json()) as T;
+    return response;
   }
 
   private async errorMessage(response: Response): Promise<string> {
@@ -138,6 +204,6 @@ export class ApiClient {
     } catch {
       // body is not JSON: fall through
     }
-    return `Request failed (${response.status})`;
+    return coreText().requestFailed(response.status);
   }
 }

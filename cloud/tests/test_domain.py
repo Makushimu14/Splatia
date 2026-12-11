@@ -1,6 +1,7 @@
 import pytest
 
 from splatia_cloud.domain.errors import ValidationError
+from splatia_cloud.domain.messages import message
 from splatia_cloud.domain.models import GeoPoint, Job, JobStatus, Project
 
 
@@ -37,9 +38,9 @@ def test_job_progress_is_clamped() -> None:
 
 
 def test_job_failure_keeps_error() -> None:
-    failed = Job(id="j", project_id="p").start().fail("boom")
+    failed = Job(id="j", project_id="p").start().fail(message("empty_photo"))
     assert failed.status is JobStatus.FAILED
-    assert failed.error == "boom"
+    assert failed.error == message("empty_photo")
 
 
 def test_active_statuses() -> None:
