@@ -25,6 +25,17 @@ Chaque [release](https://github.com/Makushimu14/Splatia/releases) fournit :
 Pour refaire l'installeur du studio : `npm run dist -w @splatia/studio` (résultat dans
 `studio\dist`). Les icônes se redessinent avec `tools\make_icons.py`.
 
+Pour refaire l'APK Android (Android Studio requis) :
+```powershell
+.\tools\build-apk.ps1
+```
+Résultat : `mobile\dist\Splatia-<version>.apk`. Le script copie le dépôt dans un dossier
+court (`D:\sapk` par défaut, à cause de la limite de 260 caractères de Windows) et donne
+à Gradle les certificats d'un antivirus qui inspecte le HTTPS. Le premier lancement
+télécharge plusieurs Go (environ une heure), les suivants prennent quelques minutes.
+`-AllArchitectures` ajoute les téléphones 32 bits et les émulateurs. Tests du script :
+`Invoke-Pester .\tools\tests`.
+
 ## Principes
 - Coût de développement nul : outils et services gratuits uniquement.
 - Le GPS des photos est un **indice optionnel**, jamais obligatoire.
