@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
+import * as Localization from 'expo-localization';
 import * as SecureStore from 'expo-secure-store';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -8,10 +9,13 @@ import {
   LocalSettingsGateway,
   ProjectPresenter,
   ProjectsPresenter,
+  pickLocale,
+  setLocale,
   SettingsPresenter,
   SyncService,
   type LocalProject,
 } from '@splatia/core';
+import { mobileText } from './src/i18n/mobileText';
 import { ProjectScreen, type RemotePhotoSource } from './src/features/projects/ProjectScreen';
 import { ProjectsScreen } from './src/features/projects/ProjectsScreen';
 import { SettingsScreen } from './src/features/settings/SettingsScreen';
@@ -24,6 +28,8 @@ import { SqliteLocalStore } from './src/storage/SqliteLocalStore';
 import { Button, colors } from './src/ui/components';
 
 // Composition root: the only place where concrete implementations are wired together.
+// The phone's language, in the user's order of preference (French or English).
+setLocale(pickLocale(Localization.getLocales().map((locale) => locale.languageTag)));
 const gateway = new LocalSettingsGateway(new SecureStoreStorage(SecureStore));
 const settingsPresenter = new SettingsPresenter(gateway);
 const photoFiles = new ExpoPhotoFileStore();
@@ -60,7 +66,7 @@ function useLocalData(): { data: LocalData | null; error: string } {
         const sync = new SyncService(store, photoFiles, currentApi);
         setData({ store, sync, projects: new ProjectsPresenter(store, sync) });
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not open the database'));
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : mobileText().couldNotOpenDatabase));
   }, []);
   return { data, error };
 }
@@ -89,7 +95,7 @@ export default function App() {
     if (!data) {
       return (
         <View style={styles.notice}>
-          <Text style={error ? styles.errorText : styles.noticeText}>{error || 'Opening…'}</Text>
+          <Text style={error ? styles.errorText : styles.noticeText}>{error || mobileText().opening}</Text>
         </View>
       );
     }
@@ -114,10 +120,10 @@ export default function App() {
         </View>
         <View style={styles.tabs}>
           <View style={styles.tab}>
-            <Button label="Projects" onPress={() => setTab('projects')} secondary={tab !== 'projects'} />
+            <Button label={mobileText().projectsTab} onPress={() => setTab('projects')} secondary={tab !== 'projects'} />
           </View>
           <View style={styles.tab}>
-            <Button label="Settings" onPress={() => setTab('settings')} secondary={tab !== 'settings'} />
+            <Button label={mobileText().settingsTab} onPress={() => setTab('settings')} secondary={tab !== 'settings'} />
           </View>
         </View>
         <StatusBar style="auto" />

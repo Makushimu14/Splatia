@@ -1,8 +1,16 @@
-import { ModelsPresenter, SettingsPresenter, type OpenedModel } from '@splatia/core';
+import {
+  getLocale,
+  ModelsPresenter,
+  pickLocale,
+  SettingsPresenter,
+  setLocale,
+  type OpenedModel,
+} from '@splatia/core';
 import type { ModelGateway } from '../shared/modelsGateway';
 import type { SettingsGateway } from '../shared/settingsGateway';
 import { mountProjectsView } from './projects/projectsView';
 import { mountSettingsView } from './settings/settingsView';
+import { studioText } from './studioText';
 import { SplatViewer } from './viewer/splatViewer';
 
 declare global {
@@ -11,14 +19,20 @@ declare global {
   }
 }
 
+// The computer's language, in the user's order of preference (French or English).
+setLocale(pickLocale(navigator.languages));
+document.documentElement.lang = getLocale();
+const text = studioText();
+const count = (n: number) => n.toLocaleString(getLocale());
+
 const settingsPresenter = new SettingsPresenter(window.splatia.settings);
 const modelsPresenter = new ModelsPresenter(window.splatia.models);
 
 const root = document.getElementById('app')!;
 root.innerHTML = `
   <nav class="tabs">
-    <button type="button" data-tab="projects">Projects</button>
-    <button type="button" data-tab="settings">Settings</button>
+    <button type="button" data-tab="projects">${text.projectsTab}</button>
+    <button type="button" data-tab="settings">${text.settingsTab}</button>
   </nav>
   <main>
     <div id="projects-tab"></div>
@@ -27,7 +41,7 @@ root.innerHTML = `
   <div id="viewer" hidden>
     <canvas id="viewer-canvas"></canvas>
     <div class="viewer-bar">
-      <button type="button" id="viewer-close" class="secondary">‹ Projects</button>
+      <button type="button" id="viewer-close" class="secondary">${text.backToProjects}</button>
       <span id="viewer-title"></span>
     </div>
     <p id="viewer-help" class="viewer-help"></p>
@@ -48,8 +62,8 @@ const viewerTitle = root.querySelector<HTMLElement>('#viewer-title')!;
 const viewerHelp = root.querySelector<HTMLElement>('#viewer-help')!;
 let viewer: SplatViewer | null = null;
 
-const HELP_UNLOCKED = 'Click in the view to look around · Esc to get the mouse back';
-const HELP_LOCKED = 'Move: W A S D (Z Q S D on AZERTY) or arrows · Up: Space · Down: C · Faster: Shift · Esc to stop';
+const HELP_UNLOCKED = text.helpUnlocked;
+const HELP_LOCKED = text.helpLocked;
 
 function closeViewer(): void {
   viewer?.dispose();
@@ -59,7 +73,7 @@ function closeViewer(): void {
 
 async function openViewer(model: OpenedModel): Promise<void> {
   viewerBox.hidden = false;
-  viewerTitle.textContent = `${model.title} · loading ${model.splatCount.toLocaleString()} splats…`;
+  viewerTitle.textContent = text.loadingSplats(model.title, count(model.splatCount));
   viewerHelp.textContent = HELP_UNLOCKED;
   viewer = new SplatViewer(root.querySelector<HTMLCanvasElement>('#viewer-canvas')!);
   viewer.onLockChange((locked) => {
@@ -68,12 +82,13 @@ async function openViewer(model: OpenedModel): Promise<void> {
   try {
     await viewer.show(model);
     viewerTitle.textContent = model.pointCloudOnly
-      ? `${model.title} · ${model.splatCount.toLocaleString()} points · point cloud, not a trained model`
-      : `${model.title} · ${model.splatCount.toLocaleString()} splats`;
+      ? text.pointCloud(model.title, count(model.splatCount))
+      : text.splats(model.title, count(model.splatCount));
   } catch (error) {
-    viewerTitle.textContent = `${model.title} · could not display the model: ${
-      error instanceof Error ? error.message : String(error)
-    }`;
+    viewerTitle.textContent = text.cannotDisplay(
+      model.title,
+      error instanceof Error ? error.message : String(error),
+    );
   }
 }
 

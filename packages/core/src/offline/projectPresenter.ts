@@ -11,6 +11,7 @@ import {
 } from './model';
 import { splitDuplicates } from './duplicates';
 import type { SyncService } from './syncService';
+import { coreText } from '../i18n/coreText';
 
 export type JobApi = Pick<ApiClient, 'startJob' | 'getJob'>;
 
@@ -54,10 +55,6 @@ export interface ProjectState {
 
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
-}
-
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
 /** One project: add photos offline, send them later, follow the generation. */
@@ -104,7 +101,7 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
     try {
       batch = await pick();
     } catch (error) {
-      this.update({ busy: false, adding: null, error: messageOf(error, 'Could not open the photos') });
+      this.update({ busy: false, adding: null, error: messageOf(error, coreText().couldNotOpenPhotos) });
       return;
     }
     if (batch.photos.length === 0 && batch.skipped.length === 0) {
@@ -142,26 +139,20 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
         });
         added++;
       } catch (error) {
-        failures.push(`${photo.file.name} (${messageOf(error, 'copy failed')})`);
+        failures.push(`${photo.file.name} (${messageOf(error, coreText().copyFailed)})`);
       }
       this.update({ adding: { done: added + failures.length, total: fresh.length } });
     }
     await this.load();
     const problems: string[] = [];
     if (skipped.length > 0) {
-      problems.push(
-        `${plural(skipped.length, 'photo')} skipped (unsupported format, only JPEG and PNG): ` +
-          skipped.join(', '),
-      );
+      problems.push(coreText().photosSkipped(skipped.length, skipped.join(', ')));
     }
-    if (failures.length > 0) problems.push(`Could not keep: ${failures.join(', ')}`);
+    if (failures.length > 0) problems.push(coreText().couldNotKeep(failures.join(', ')));
     const notes: string[] = [];
-    if (added > 0) notes.push(`${plural(added, 'photo')} saved on the phone, ready to send`);
+    if (added > 0) notes.push(coreText().photosSavedOnPhone(added));
     if (duplicates.length > 0) {
-      notes.push(
-        `${plural(duplicates.length, 'photo')} already in the project, not added again: ` +
-          duplicates.join(', '),
-      );
+      notes.push(coreText().photosAlreadyInProject(duplicates.length, duplicates.join(', ')));
     }
     this.update({ busy: false, adding: null, message: notes.join('\n'), error: problems.join('\n') });
   }
@@ -173,7 +164,7 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
     try {
       await this.sync.deletePhoto(this.projectLocalId, photoLocalId);
     } catch (error) {
-      this.update({ error: messageOf(error, 'Could not delete the photo') });
+      this.update({ error: messageOf(error, coreText().couldNotDeletePhoto) });
     }
     await this.load();
     this.update({ busy: false });
@@ -187,11 +178,11 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
       const summary = await this.sync.uploadPending(this.projectLocalId, () => void this.load());
       await this.load();
       this.update({
-        message: `${plural(summary.uploaded, 'photo')} sent`,
-        error: summary.failed > 0 ? `${plural(summary.failed, 'photo')} could not be sent` : '',
+        message: coreText().photosSent(summary.uploaded),
+        error: summary.failed > 0 ? coreText().photosNotSent(summary.failed) : '',
       });
     } catch (error) {
-      this.update({ error: messageOf(error, 'Could not send the photos') });
+      this.update({ error: messageOf(error, coreText().couldNotSendPhotos) });
     }
     this.update({ busy: false });
   }
@@ -205,7 +196,7 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
       await this.sync.pullProjectPhotos(this.projectLocalId);
       if (!quiet) this.update({ error: '' });
     } catch (error) {
-      if (!quiet) this.update({ error: messageOf(error, 'Could not reach the server') });
+      if (!quiet) this.update({ error: messageOf(error, coreText().cannotReachServer()) });
     }
     await this.load();
   }
@@ -213,14 +204,14 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
   async startJob(quality: Quality = 'final'): Promise<void> {
     await this.withRemoteProject(async (api, remoteId) => {
       this.update({ job: await api.startJob(remoteId, quality) });
-    }, 'Could not start the generation');
+    }, coreText().couldNotStartGeneration);
     this.pollWhileActive();
   }
 
   async refreshJob(): Promise<void> {
     await this.withRemoteProject(async (api, remoteId) => {
       this.update({ job: await api.getJob(remoteId) });
-    }, 'Could not read the job status');
+    }, coreText().couldNotReadGeneration);
     this.pollWhileActive();
   }
 
@@ -265,11 +256,11 @@ export class ProjectPresenter extends StatefulPresenter<ProjectState> {
     const project = await this.store.getProject(this.projectLocalId);
     const api = this.jobs();
     if (project?.remoteId == null) {
-      this.update({ error: 'Send the photos first: the project is not on the server yet' });
+      this.update({ error: coreText().sendPhotosFirst });
       return;
     }
     if (api === null) {
-      this.update({ error: 'Set the server address and access token in Settings first' });
+      this.update({ error: coreText().settingsFirst });
       return;
     }
     try {

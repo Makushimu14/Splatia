@@ -1,6 +1,7 @@
 import {
   ApiClient,
   ApiError,
+  coreText,
   type FetchLike,
   type Job,
   type ModelGateway,
@@ -36,7 +37,7 @@ export class ServerModelGateway implements ModelGateway {
   private async client(): Promise<ApiClient> {
     const settings = await this.settings.load();
     if (settings.serverUrl === '' || settings.apiToken === '') {
-      throw new ApiError('Set the server address and access token in Settings first');
+      throw new ApiError(coreText().settingsFirst);
     }
     return new ApiClient(settings, this.fetchFn);
   }

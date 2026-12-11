@@ -1,4 +1,5 @@
 import {
+  coreText,
   generationSummary,
   LOCAL_FILE,
   type Job,
@@ -7,14 +8,16 @@ import {
   type OpenedModel,
   type Project,
 } from '@splatia/core';
+import { studioText } from '../studioText';
 
 function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 }
 
 function describe(project: Project): string {
-  const photos = `${project.photoCount} photo${project.photoCount === 1 ? '' : 's'}`;
-  return `${photos} · ${project.modelAvailable ? '3D model ready' : 'no 3D model yet'}`;
+  const text = studioText();
+  const photos = coreText().photos(project.photoCount);
+  return `${photos} · ${project.modelAvailable ? text.modelReady : text.noModelYet}`;
 }
 
 /** The project's generation under its name: a progress bar while it runs. */
@@ -33,13 +36,14 @@ export function mountProjectsView(
   presenter: ModelsPresenter,
   onOpened: (model: OpenedModel) => void,
 ): void {
+  const text = studioText();
   root.innerHTML = `
     <section class="panel">
       <div class="panel-head">
-        <h1>Projects</h1>
+        <h1>${text.projectsTitle}</h1>
         <div class="actions">
-          <button type="button" id="open-file-btn" class="secondary">Open a file…</button>
-          <button type="button" id="refresh-btn" class="secondary">Refresh</button>
+          <button type="button" id="open-file-btn" class="secondary">${text.openFile}</button>
+          <button type="button" id="refresh-btn" class="secondary">${text.refresh}</button>
         </div>
         <input type="file" id="open-file-input" accept=".ply" hidden />
       </div>
@@ -79,17 +83,17 @@ export function mountProjectsView(
     projects = state.projects;
     refresh.disabled = state.loading;
     openFile.disabled = state.openingId !== null;
-    openFile.textContent = state.openingId === LOCAL_FILE ? 'Reading the file…' : 'Open a file…';
+    openFile.textContent = state.openingId === LOCAL_FILE ? text.readingFile : text.openFile;
     error.textContent = state.error;
     if (state.projects.length === 0) {
-      list.innerHTML = `<li class="muted">${state.loading ? 'Loading…' : 'No project on the server yet.'}</li>`;
+      list.innerHTML = `<li class="muted">${state.loading ? text.loading : text.noProjectOnServer}</li>`;
       return;
     }
     list.innerHTML = state.projects
       .map((p) => {
         const opening = state.openingId === p.id;
         const generation = generationLine(state.jobs[p.id]);
-        const label = opening ? 'Downloading…' : 'Open 3D view';
+        const label = opening ? text.downloading : text.open3dView;
         const disabled = !p.modelAvailable || state.openingId !== null ? 'disabled' : '';
         return `<li class="project">
             <div><strong>${escapeHtml(p.name)}</strong><span class="muted">${describe(p)}</span>${generation}</div>
