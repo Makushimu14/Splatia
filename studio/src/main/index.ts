@@ -34,6 +34,8 @@ function createWindow(): void {
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
+    // Installed, the window takes the program's icon; from the sources, the same image.
+    icon: app.isPackaged ? undefined : join(__dirname, '../../build/icon.png'),
     backgroundColor: '#14161a',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),

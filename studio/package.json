@@ -9,20 +9,21 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
-  },
-  "dependencies": {
-    "@sparkjsdev/spark": "^2.4.0",
-    "@splatia/core": "*",
-    "three": "^0.187.0"
+    "typecheck": "tsc --noEmit",
+    "dist": "electron-vite build && electron-builder --win"
   },
   "devDependencies": {
+    "@sparkjsdev/spark": "^2.4.0",
+    "@splatia/core": "*",
     "@types/node": "^22.0.0",
     "@types/three": "^0.187.0",
     "electron": "^33.0.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^2.3.0",
+    "three": "^0.187.0",
     "typescript": "^5.6.0",
     "vite": "^5.4.0",
     "vitest": "^2.1.0"
-  }
+  },
+  "author": "Splatia"
 }
