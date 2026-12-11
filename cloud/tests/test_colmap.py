@@ -1,5 +1,7 @@
+import math
+import shutil
 import struct
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pytest
@@ -8,16 +10,41 @@ from splatia_cloud.adapters.reconstruction.colmap import ColmapPreparer, Reconst
 from splatia_cloud.domain.models import Photo
 from tests.test_image_size import _jpeg
 
+IDENTITY = (1.0, 0.0, 0.0, 0.0)
+
+
+def write_images_bin(
+    path: Path, images: list[tuple[str, tuple[float, float, float, float]]]
+) -> None:
+    """A real COLMAP images.bin: id, rotation (w x y z), translation, camera, name, no points."""
+    data = struct.pack("<Q", len(images))
+    for i, (name, q) in enumerate(images):
+        data += struct.pack("<i4d3di", i + 1, *q, 0.0, 0.0, 0.0, 1) + name.encode() + b"\x00"
+        data += struct.pack("<Q", 0)
+    path.write_bytes(data)
+
 
 class FakeColmap:
     """Creates the files the real COLMAP would, and records every call."""
 
-    def __init__(self, models: dict[str, int] | None = None, fail: str | None = None) -> None:
+    def __init__(
+        self,
+        models: dict[str, int] | None = None,
+        fail: str | None = None,
+        rotation: tuple[float, float, float, float] = IDENTITY,
+    ) -> None:
         self.calls: list[list[str]] = []
         self.models = {"0": 5} if models is None else models
         self.fail = fail
+        self.rotation = rotation  # world-to-camera rotation given to every placed photo
 
-    def run(self, args: Sequence[str], log_path: Path, cwd: Path | None = None) -> int:
+    def run(
+        self,
+        args: Sequence[str],
+        log_path: Path,
+        cwd: Path | None = None,
+        on_output: Callable[[str], None] | None = None,
+    ) -> int:
         self.calls.append(list(args))
         command = args[1]
         if command == self.fail:
@@ -27,7 +54,14 @@ class FakeColmap:
             for name, placed in self.models.items():
                 model = Path(option["--output_path"]) / name
                 model.mkdir(parents=True)
-                (model / "images.bin").write_bytes(struct.pack("<Q", placed))
+                names = sorted(
+                    str(p.relative_to(option["--image_path"])).replace("\\", "/")
+                    for p in Path(option["--image_path"]).rglob("*.jpg")
+                )
+                names = (names * placed)[:placed]  # as many entries as placed photos
+                write_images_bin(model / "images.bin", [(n, self.rotation) for n in names])
+        if command == "model_transformer":
+            shutil.copytree(option["--input_path"], option["--output_path"], dirs_exist_ok=True)
         if command == "image_undistorter":
             out = Path(option["--output_path"])
             (out / "images").mkdir(parents=True)
@@ -128,3 +162,30 @@ def test_starts_from_a_clean_workspace(tmp_path: Path) -> None:
     leftover.write_bytes(b"x")
     _prepare(tmp_path, FakeColmap())
     assert not leftover.exists()
+
+
+def test_leaves_an_upright_scene_as_it_is(tmp_path: Path) -> None:
+    colmap = FakeColmap()  # cameras level, photos stored upright
+    _prepare(tmp_path, colmap)
+    assert "model_transformer" not in [call[1] for call in colmap.calls]
+
+
+def test_turns_a_scene_lying_on_its_side_upright(tmp_path: Path) -> None:
+    # Every camera rolled 90 degrees around its viewing axis: COLMAP's up is sideways.
+    half = math.sqrt(0.5)
+    colmap = FakeColmap(rotation=(half, 0.0, 0.0, half))
+    _prepare(tmp_path, colmap)
+    commands = [call[1] for call in colmap.calls]
+    assert commands == [
+        "feature_extractor",
+        "exhaustive_matcher",
+        "mapper",
+        "model_transformer",
+        "image_undistorter",
+    ]
+    transformer = colmap.calls[3]
+    transform = Path(transformer[transformer.index("--transform_path") + 1])
+    values = [float(v) for v in transform.read_text().split()]
+    assert values[0] == 1.0 and values[5:] == [0.0, 0.0, 0.0]  # rotation only
+    undistort = colmap.calls[4]
+    assert Path(undistort[undistort.index("--input_path") + 1]).name == "upright"
