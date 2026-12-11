@@ -1,4 +1,4 @@
-import { countLabel, localized, type PhotoSyncStatus } from '@splatia/core';
+import { countLabel, localized, type PhotoSyncStatus, type ThemeChoice } from '@splatia/core';
 
 /** Texts of the phone app's screens, in every language. */
 export interface MobileText {
@@ -45,6 +45,10 @@ export interface MobileText {
   accessToken: string;
   testConnection: string;
   save: string;
+  appearance: string;
+  themeChoice: Record<ThemeChoice, string>;
+  photosTitle: string;
+  notSentPhotos: string;
 }
 
 const en: MobileText = {
@@ -92,6 +96,10 @@ const en: MobileText = {
   accessToken: 'Access token',
   testConnection: 'Test connection',
   save: 'Save',
+  appearance: 'Appearance',
+  themeChoice: { system: 'Automatic', light: 'Light', dark: 'Dark' },
+  photosTitle: 'Photos',
+  notSentPhotos: 'Not sent',
 };
 
 /** French typography: a no-break space before ":", "?", "%", and inside « ». */
@@ -143,6 +151,10 @@ const fr: MobileText = {
   accessToken: 'Jeton d’accès',
   testConnection: 'Tester la connexion',
   save: 'Enregistrer',
+  appearance: 'Apparence',
+  themeChoice: { system: 'Automatique', light: 'Clair', dark: 'Sombre' },
+  photosTitle: 'Photos',
+  notSentPhotos: 'Non envoyées',
 };
 
 /** The phone's texts in the language chosen at start-up. */

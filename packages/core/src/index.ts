@@ -1,4 +1,5 @@
 export * from './apiClient';
+export * from './appearance/theme';
 export * from './connectionTester';
 export * from './geo';
 export * from './i18n/coreText';

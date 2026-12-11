@@ -13,7 +13,8 @@ describe('mobileText', () => {
     const same = (Object.keys(en) as (keyof typeof en)[]).filter(
       (key) => typeof en[key] === 'string' && en[key] === fr[key],
     );
-    expect(same).toEqual([]);
+    // Words that are the same in both languages.
+    expect(same).toEqual(['photosTitle']);
   });
 
   it('agrees with the number of photos in French', () => {
