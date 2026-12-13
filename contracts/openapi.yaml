@@ -247,6 +247,11 @@ components:
         photoCount: { type: integer, minimum: 0 }
         modelAvailable: { type: boolean }
         clientId: { type: [string, "null"] }
+        latestJob:
+          description: Dernière génération du projet, null s'il n'en a jamais eu.
+          oneOf:
+            - $ref: '#/components/schemas/Job'
+            - type: 'null'
     Photo:
       type: object
       required: [id, projectId, filename]

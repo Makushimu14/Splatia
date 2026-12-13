@@ -12,6 +12,8 @@ export interface Project {
   photoCount: number;
   modelAvailable: boolean;
   clientId?: string | null;
+  /** Latest generation (null: none yet); missing from servers older than 1.1. */
+  latestJob?: Job | null;
 }
 
 /** GPS position of a photo. Always optional. */
