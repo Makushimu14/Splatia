@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Splatia Cloud API
-  version: 1.0.0
+  version: 1.1.0
   description: >-
     API du serveur Splatia Cloud (source de vérité pour mobile et studio).
     Les messages destinés à l'utilisateur (`detail` des erreurs, `error` d'un job)
@@ -247,6 +247,11 @@ components:
         photoCount: { type: integer, minimum: 0 }
         modelAvailable: { type: boolean }
         clientId: { type: [string, "null"] }
+        latestJob:
+          description: Dernière génération du projet, null s'il n'en a jamais eu.
+          oneOf:
+            - $ref: '#/components/schemas/Job'
+            - type: 'null'
     Photo:
       type: object
       required: [id, projectId, filename]

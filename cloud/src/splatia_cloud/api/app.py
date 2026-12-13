@@ -130,12 +130,14 @@ def create_app(
     async def _invalid(request: Request, exc: ValidationError) -> JSONResponse:
         return explained(request, exc, 422)
 
-    def project_out(project_id: str) -> ProjectOut:
+    def project_out(project_id: str, locale: Locale) -> ProjectOut:
         project = services.projects.get(project_id)
         return ProjectOut.build(
             project,
             services.projects.photo_count(project_id),
             services.projects.model_available(project_id),
+            services.reconstruction.latest_or_none(project_id),
+            locale,
         )
 
     @app.get("/health", response_model=HealthOut, response_model_by_alias=True)
@@ -143,8 +145,8 @@ def create_app(
         return HealthOut(status="ok", version=__version__)
 
     @app.get("/projects", dependencies=auth, response_model=list[ProjectOut])
-    def list_projects() -> list[ProjectOut]:
-        return [project_out(p.id) for p in services.projects.list()]
+    def list_projects(locale: AskedLocale) -> list[ProjectOut]:
+        return [project_out(p.id, locale) for p in services.projects.list()]
 
     @app.post(
         "/projects",
@@ -152,15 +154,15 @@ def create_app(
         response_model=ProjectOut,
         status_code=status.HTTP_201_CREATED,
     )
-    def create_project(body: ProjectCreate, response: Response) -> ProjectOut:
+    def create_project(body: ProjectCreate, response: Response, locale: AskedLocale) -> ProjectOut:
         project, created = services.projects.create(body.name, body.client_id)
         if not created:
             response.status_code = status.HTTP_200_OK
-        return project_out(project.id)
+        return project_out(project.id, locale)
 
     @app.get("/projects/{project_id}", dependencies=auth, response_model=ProjectOut)
-    def get_project(project_id: str) -> ProjectOut:
-        return project_out(project_id)
+    def get_project(project_id: str, locale: AskedLocale) -> ProjectOut:
+        return project_out(project_id, locale)
 
     @app.delete(
         "/projects/{project_id}",

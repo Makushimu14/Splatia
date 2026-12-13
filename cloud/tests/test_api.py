@@ -92,6 +92,21 @@ def test_job_flow_end_to_end(client: TestClient) -> None:
     assert client.get(f"/projects/{pid}").json()["modelAvailable"] is True
 
 
+def test_projects_carry_their_latest_generation(client: TestClient) -> None:
+    pid = _project(client)
+    assert client.get("/projects").json()[0]["latestJob"] is None
+    assert client.get(f"/projects/{pid}").json()["latestJob"] is None
+    for i in range(3):
+        client.post(f"/projects/{pid}/photos", files={"file": (f"{i}.jpg", b"x", "image/jpeg")})
+    started = client.post(f"/projects/{pid}/job", json={"quality": "fast"}).json()
+    listed = client.get("/projects").json()[0]["latestJob"]
+    assert listed == started
+    assert client.app.state.worker.run_once() is True  # type: ignore[attr-defined]
+    latest = client.get(f"/projects/{pid}").json()["latestJob"]
+    assert latest["status"] == "succeeded"
+    assert latest == client.get(f"/projects/{pid}/job").json()
+
+
 def test_job_refused_without_enough_photos(client: TestClient) -> None:
     pid = _project(client)
     assert client.post(f"/projects/{pid}/job").status_code == 409

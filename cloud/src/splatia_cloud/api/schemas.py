@@ -23,6 +23,26 @@ class ProjectCreate(ApiModel):
     client_id: str | None = None
 
 
+class JobOut(ApiModel):
+    id: str
+    project_id: str
+    status: str
+    progress: float
+    error: str | None = None
+    quality: Quality = Quality.FINAL
+
+    @classmethod
+    def build(cls, job: Job, locale: Locale = "en") -> JobOut:
+        return cls(
+            id=job.id,
+            project_id=job.project_id,
+            status=job.status.value,
+            progress=job.progress,
+            error=None if job.error is None else job.error.render(locale),
+            quality=job.quality,
+        )
+
+
 class ProjectOut(ApiModel):
     id: str
     name: str
@@ -30,9 +50,18 @@ class ProjectOut(ApiModel):
     photo_count: int
     model_available: bool
     client_id: str | None = None
+    # Spares one request per project to the apps that show the generation status.
+    latest_job: JobOut | None = None
 
     @classmethod
-    def build(cls, project: Project, photo_count: int, model_available: bool) -> ProjectOut:
+    def build(
+        cls,
+        project: Project,
+        photo_count: int,
+        model_available: bool,
+        latest_job: Job | None = None,
+        locale: Locale = "en",
+    ) -> ProjectOut:
         return cls(
             id=project.id,
             name=project.name,
@@ -40,6 +69,7 @@ class ProjectOut(ApiModel):
             photo_count=photo_count,
             model_available=model_available,
             client_id=project.client_id,
+            latest_job=None if latest_job is None else JobOut.build(latest_job, locale),
         )
 
 
@@ -73,23 +103,3 @@ class PhotoOut(ApiModel):
 
 class JobCreate(ApiModel):
     quality: Quality = Quality.FINAL
-
-
-class JobOut(ApiModel):
-    id: str
-    project_id: str
-    status: str
-    progress: float
-    error: str | None = None
-    quality: Quality = Quality.FINAL
-
-    @classmethod
-    def build(cls, job: Job, locale: Locale = "en") -> JobOut:
-        return cls(
-            id=job.id,
-            project_id=job.project_id,
-            status=job.status.value,
-            progress=job.progress,
-            error=None if job.error is None else job.error.render(locale),
-            quality=job.quality,
-        )

@@ -85,7 +85,7 @@ export class ModelsPresenter extends StatefulPresenter<ModelsState> {
     try {
       const projects = await this.gateway.listProjects();
       projects.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-      const jobs = await this.fetchJobs(projects.map((p) => p.id));
+      const jobs = await this.jobsOf(projects);
       this.update({ projects, jobs, loading: false });
     } catch (error) {
       this.update({ loading: false, error: messageOf(error, coreText().couldNotLoadProjects) });
@@ -119,6 +119,16 @@ export class ModelsPresenter extends StatefulPresenter<ModelsState> {
       return;
     }
     this.followRunning();
+  }
+
+  /** Latest generations, from the list itself; older servers are asked project by project. */
+  private async jobsOf(projects: Project[]): Promise<Record<string, Job>> {
+    if (projects.every((p) => p.latestJob !== undefined)) {
+      const jobs: Record<string, Job> = {};
+      for (const project of projects) if (project.latestJob) jobs[project.id] = project.latestJob;
+      return jobs;
+    }
+    return this.fetchJobs(projects.map((p) => p.id));
   }
 
   /** Latest generation per project; a project whose status cannot be read is left out. */

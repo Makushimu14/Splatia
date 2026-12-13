@@ -77,6 +77,39 @@ describe('ModelsPresenter following generations', () => {
     expect(clock.pending()).toBe(0); // nothing running: no checking
   });
 
+  it('reads the generations from the list, without asking each project', async () => {
+    const gateway: ModelGateway = {
+      listProjects: vi.fn(async () => [
+        { ...project('1', true), latestJob: null },
+        { ...project('2'), latestJob: job('2', 'failed', 0.3) },
+      ]),
+      downloadModel: vi.fn(),
+      getJob: vi.fn(async () => null),
+    };
+    const clock = manualClock();
+    const presenter = new ModelsPresenter(gateway, clock.schedule);
+    await presenter.load();
+    expect(presenter.getState().jobs).toEqual({ '2': job('2', 'failed', 0.3) });
+    expect(gateway.getJob).not.toHaveBeenCalled(); // no "404 no job" for project 1 any more
+    expect(clock.pending()).toBe(0);
+  });
+
+  it('still follows a running generation found in the list', async () => {
+    const gateway: ModelGateway = {
+      listProjects: vi.fn(async () => [{ ...project('1'), latestJob: job('1', 'running', 0.2) }]),
+      downloadModel: vi.fn(),
+      getJob: vi.fn(async () => job('1', 'running', 0.7)),
+    };
+    const clock = manualClock();
+    const presenter = new ModelsPresenter(gateway, clock.schedule);
+    await presenter.load();
+    expect(presenter.getState().jobs['1']?.progress).toBe(0.2);
+    expect(gateway.getJob).not.toHaveBeenCalled();
+    await clock.tick();
+    expect(gateway.getJob).toHaveBeenCalledWith('1');
+    expect(presenter.getState().jobs['1']?.progress).toBe(0.7);
+  });
+
   it('checks a running generation every few seconds, then refreshes the project', async () => {
     let progress = 0.2;
     let finished = false;

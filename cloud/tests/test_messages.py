@@ -100,3 +100,5 @@ def test_a_failed_generation_reads_in_both_languages(client: TestClient, tmp_pat
     french = client.get(f"/projects/{project_id}/job", headers=FR).json()["error"]
     assert english.startswith("The graphics card ran out of memory")
     assert french.startswith("La carte graphique a manqué de mémoire")
+    listed = client.get("/projects", headers=FR).json()[0]["latestJob"]["error"]
+    assert listed == french
