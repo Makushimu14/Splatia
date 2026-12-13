@@ -1,5 +1,22 @@
 # Journal des versions
 
+## 1.1.0 — 2026-12-13
+
+### Splatia Studio
+- Au lancement, la liste des projets arrive en une seule requête avec l'état de leur
+  dernière génération : plus d'appel par projet, ni de ligne « 404 » dans le journal
+  du serveur pour les projets jamais générés.
+
+### Splatia Cloud (serveur)
+- Chaque projet renvoyé par l'API contient sa dernière génération (`latestJob`).
+
+### Splatia (téléphone)
+- APK pour les téléphones ARM 32 et 64 bits : il s'installe aussi sur les téléphones
+  Android 9 dont le système est en 32 bits.
+
+### Outils
+- `tools\build-apk.ps1` construit l'APK Android en une commande.
+
 ## 1.0.0 — 2026-12-11
 
 Première version publique : photographier un lieu avec le téléphone, le reconstruire
