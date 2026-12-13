@@ -185,10 +185,14 @@ class ReconstructionService:
         return job
 
     def latest(self, project_id: str) -> Job:
-        job = self._jobs.get_latest_for_project(project_id)
+        job = self.latest_or_none(project_id)
         if job is None:
             raise NotFoundError("no_job", project_id=project_id)
         return job
+
+    def latest_or_none(self, project_id: str) -> Job | None:
+        """The project's latest generation, or None if it never had one."""
+        return self._jobs.get_latest_for_project(project_id)
 
     def recover_interrupted(self) -> int:
         """At startup: jobs left 'running' by a crash or restart go back to the queue."""
